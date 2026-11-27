@@ -15,22 +15,10 @@ cd "$(dirname "$0")" || exit 1
 LOG_FILE="$(pwd)/run_log_low_mass.txt"
 
 DIRS=(
-    10m-ours_reduction_test
-    10m-ours_reduction_post_test
-    10m-supereduction_a=2_reduction_test
-    10m-supereduction_a=2_reduction_post_test
-    20m-ours_reduction_test
-    20m-ours_reduction_post_test
-    20m-supereduction_a=2_reduction_test
-    20m-supereduction_a=2_reduction_post_test
-    30m-ours_reduction_test
-    30m-ours_reduction_post_test
-    30m-supereduction_a=2_reduction_test
-    30m-supereduction_a=2_reduction_post_test
-    30m-normal_reduction_test
-    30m-normal_reduction_post_test
-    30m-mlt++_reduction_test
-    30m-mlt++_reduction_post_test
+    30m-normal_reduction_cold
+    30m-ours_reduction_cold
+    30m-mlt++_reduction_cold
+    30m-supereduction_a=2_reduction_cold
 )
 
 if [ $# -gt 0 ]; then
