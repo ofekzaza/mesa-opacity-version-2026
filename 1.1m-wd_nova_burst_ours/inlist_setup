@@ -142,6 +142,8 @@
 
    photo_interval = 50
        profile_interval = 50
+       ! logs (src/hdf5_logs.f90): 'hdf5', 'hdf5+ascii' (also ASCII, to validate) or 'ascii' (stock MESA)
+       x_character_ctrl(1) = 'hdf5'
    history_interval = 5
    terminal_interval = 10
    write_header_frequency = 10

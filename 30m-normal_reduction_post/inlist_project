@@ -55,6 +55,8 @@
     max_num_profile_models = 9999
     history_interval = 50
     profile_interval = 50
+    ! logs (src/hdf5_logs.f90): 'hdf5', 'hdf5+ascii' (also ASCII, to validate) or 'ascii' (stock MESA)
+    x_character_ctrl(1) = 'hdf5'
     photo_interval = 1000
 
    ! starting specifications

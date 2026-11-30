@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Validate the HDF5 logs against MESA's ASCII logs of the same run.
+# Run ./mk and ./rn first (inlist_project has x_character_ctrl(1) = 'hdf5+ascii',
+# so the run writes both), then ./check.  Exit status 0 when everything matches.
+set -e
+cd "$(dirname "$0")"
+[ -x tools/compare_logs ] || tools/build_compare_logs
+if [ -f profile_final.data ]; then
+    tools/compare_logs LOGS LOGS profile_final.data profile_final.h5
+else
+    tools/compare_logs LOGS LOGS
+fi

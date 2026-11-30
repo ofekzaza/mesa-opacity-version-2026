@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# builds tools/compare_logs with the MESA SDK compiler and HDF5
+set -e
+cd "$(dirname "$0")"
+gfortran -O2 -o compare_logs compare_logs.f90 -I"$MESASDK_ROOT/include" $(mesasdk_hdf5_link)
+echo "built $(pwd)/compare_logs"

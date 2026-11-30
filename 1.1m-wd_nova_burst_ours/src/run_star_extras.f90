@@ -24,6 +24,7 @@
       use const_def
       use math_lib
       use auto_diff
+      use hdf5_logs
 
       implicit none
 
@@ -136,6 +137,9 @@
          call star_ptr(id, s, ierr)
          if (ierr /= 0) return
          call test_suite_startup(s, restart, ierr)
+         if (ierr /= 0) return
+         call hdf5_logs_startup(id, restart, ierr)
+         if (ierr /= 0) return
          if (.not. restart) then
             num_bursts = 0
             waiting_for_burst = .true.
@@ -152,6 +156,7 @@
          call star_ptr(id, s, ierr)
          if (ierr /= 0) return
          call test_suite_after_evolve(s, ierr)
+         call hdf5_logs_after_evolve(id, ierr)
       end subroutine extras_after_evolve
 
 
@@ -249,6 +254,8 @@
          call star_ptr(id, s, ierr)
          if (ierr /= 0) return
          extras_finish_step = keep_going
+         ! HDF5 history/profiles (src/hdf5_logs.f90), keep this last
+         extras_finish_step = hdf5_logs_finish_step(id)
       end function extras_finish_step
 
 
