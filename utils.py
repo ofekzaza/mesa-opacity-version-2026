@@ -76,53 +76,78 @@ def format_axis_label(axis: str, units: str = "") -> str:
     return f"{name} ({u})"
 
 
+def _numbered_profiles(logs_path: str) -> dict[int, str]:
+    """{profile number: path} for profile<N>.h5 / profile<N>.data in a LOGS
+    directory (the HDF5 file wins when both exist)."""
+    import os as _os
+    import re as _re
+    found: dict[int, str] = {}
+    try:
+        entries = _os.listdir(logs_path)
+    except OSError:
+        return found
+    for entry in entries:
+        m = _re.fullmatch(r"profile(\d+)\.(h5|data)", entry)
+        if m is None:
+            continue
+        num = int(m.group(1))
+        if m.group(2) == "h5" or num not in found:
+            found[num] = _os.path.join(logs_path, entry)
+    return found
+
+
+def _final_profile(logs_path: str):
+    """The termination-time profile (``write_profile_when_terminate``), if any.
+
+    MESA writes it relative to the run folder (``profile_final.data``, or
+    ``profile_final.h5`` with the HDF5 logs); LOGS itself is checked too.
+    """
+    import os as _os
+    for folder in (logs_path, _os.path.dirname(_os.path.normpath(logs_path))):
+        for name in ("profile_final.h5", "profile_final.data"):
+            path = _os.path.join(folder, name)
+            if _os.path.isfile(path):
+                return path
+    return None
+
+
 def get_last_profile_num(logs_path: str) -> int:
     """Return the last profile number in a LOGS directory."""
-    import glob as _glob
-    import mesa_reader as _mr
+    import mesa_h5 as _mr
     try:
         return _mr.MesaLogDir(logs_path).profile_numbers[-1]
     except Exception:
-        prof_files = sorted(
-            (f for f in _glob.glob(f"{logs_path}/profile*.data")
-             if f.split("profile")[-1].split(".data")[0].isdigit()),
-            key=lambda x: int(x.split("profile")[-1].split(".data")[0]),
-        )
-        if not prof_files:
+        numbers = sorted(_numbered_profiles(logs_path))
+        if not numbers:
             raise FileNotFoundError(f"No profiles found in {logs_path}")
-        return int(prof_files[-1].split("profile")[-1].split(".data")[0])
+        return numbers[-1]
 
 
 def get_last_profile_path(logs_path: str) -> str:
     """Path of the best 'last' profile.
 
-    Prefers ``profile_final.data`` (the termination-time profile written when
+    Prefers the termination-time profile (``profile_final``, written when
     ``write_profile_when_terminate`` is on); otherwise falls back to the
     highest-numbered regular profile in the LOGS directory.
     """
-    import os as _os
-    final = _os.path.join(logs_path, "profile_final.data")
-    if _os.path.isfile(final):
+    final = _final_profile(logs_path)
+    if final is not None:
         return final
     num = get_last_profile_num(logs_path)
-    return _os.path.join(logs_path, f"profile{num}.data")
+    return _numbered_profiles(logs_path).get(num, f"{logs_path}/profile{num}.h5")
 
 
 def list_profiles(logs_path: str) -> list[str]:
-    """All saved profile paths, ascending by profile number.
+    """All saved profile paths (.h5, or .data for ASCII runs), ascending by
+    profile number.
 
-    ``profile_final.data`` (the termination-time profile) is appended last
-    when present, so full-profile streams also see the terminal state.
+    The termination-time profile (``profile_final``) is appended last when
+    present, so full-profile streams also see the terminal state.
     """
-    import glob as _glob
-    import os as _os
-    prof_files = sorted(
-        (f for f in _glob.glob(f"{logs_path}/profile*.data")
-         if f.split("profile")[-1].split(".data")[0].isdigit()),
-        key=lambda x: int(x.split("profile")[-1].split(".data")[0]),
-    )
-    final = _os.path.join(logs_path, "profile_final.data")
-    if _os.path.isfile(final):
+    profiles = _numbered_profiles(logs_path)
+    prof_files = [profiles[n] for n in sorted(profiles)]
+    final = _final_profile(logs_path)
+    if final is not None:
         prof_files.append(final)
     return prof_files
 

@@ -1,5 +1,5 @@
 import math
-import mesa_reader as mr
+import mesa_h5 as mr
 import matplotlib.pyplot as plt
 
 import utils
@@ -231,7 +231,7 @@ import math
 import os
 import json
 import numpy as np
-import mesa_reader as mr
+import mesa_h5 as mr
 import matplotlib.pyplot as plt
 
 
@@ -249,7 +249,7 @@ def plot(x_axis: str, x_units: str, y_axis: str, y_units: str):
             # Collect all profiles
             for j in range(1, 100):
                 f_path = f"{path}/profile{j}.data"
-                if not os.path.exists(f_path):
+                if not mr.exists(f_path):
                     break
                 profiles.append(f_path)
                 prof = mr.MesaData(f_path)

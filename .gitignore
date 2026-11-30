@@ -24,3 +24,11 @@ tmp/
 binary_logs/
 **/profile_final.h5
 10m-bintest/tools/compare_logs
+log_tools/*.o
+log_tools/*.mod
+log_tools/ascii_to_hdf5
+log_tools/legacy_h5_to_hdf5
+_zip_staging/
+**/make/hdf5_logs.o
+**/make/hdf5_logs.mod
+**/make/hdf5_logs.smod

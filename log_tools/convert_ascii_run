@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# convert_ascii_run <run folder>...
+# Converts <folder>/LOGS from ASCII to HDF5 (ascii_to_hdf5), checks every file
+# against its ASCII value by value (compare_logs), and only if everything
+# matches deletes the ASCII history/profiles.  profiles.index is kept.
+here="$(cd "$(dirname "$0")" && pwd)"
+compare="$here/../10m-bintest/tools/compare_logs"
+status=0
+for run in "$@"; do
+    logs="$run/LOGS"
+    final=()
+    [ -f "$run/profile_final.data" ] && final=("$run/profile_final.data")
+    if ! "$here/ascii_to_hdf5" "$logs" "${final[@]}"; then
+        echo "$run: conversion FAILED, ASCII kept"; status=1; continue
+    fi
+    if [ ${#final[@]} -gt 0 ]; then
+        "$compare" "$logs" "$logs" "$run/profile_final.data" "$run/profile_final.h5" > "$run/LOGS/compare_logs.txt" 2>&1
+    else
+        "$compare" "$logs" "$logs" > "$run/LOGS/compare_logs.txt" 2>&1
+    fi
+    if [ $? -ne 0 ]; then
+        echo "$run: HDF5 differs from ASCII (see $logs/compare_logs.txt), ASCII kept"; status=1; continue
+    fi
+    tail -1 "$run/LOGS/compare_logs.txt"
+    find "$logs" -maxdepth 1 \( -name 'history.data' -o -name 'profile*.data' \) -delete
+    rm -f "${final[@]}" "$run/LOGS/compare_logs.txt"
+    echo "$run: converted, verified, ASCII removed"
+done
+exit $status

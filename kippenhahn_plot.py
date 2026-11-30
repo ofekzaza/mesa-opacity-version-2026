@@ -791,7 +791,7 @@ def _load_core_lines(mass: int, name: str, record_mn, ymax: float):
     """Return core-boundary lines, interpolated onto the profile times."""
     path = f"{mass}m-{name}/LOGS/history.data"
     try:
-        import mesa_reader as mr
+        import mesa_h5 as mr
 
         hist = mr.MesaData(path)
     except Exception as e:
