@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# builds the log converters (and compare_logs) with the MESA SDK compiler and HDF5
+set -e
+cd "$(dirname "$0")"
+H5="-I$MESASDK_ROOT/include $(mesasdk_hdf5_link)"
+gfortran -O2 -c h5logs_io.f90 -I"$MESASDK_ROOT/include"
+gfortran -O2 -o ascii_to_hdf5 ascii_to_hdf5.f90 h5logs_io.o $H5
+gfortran -O2 -o legacy_h5_to_hdf5 legacy_h5_to_hdf5.f90 h5logs_io.o $H5
+../10m-bintest/tools/build_compare_logs
+echo "built ascii_to_hdf5 and legacy_h5_to_hdf5 in $(pwd)"

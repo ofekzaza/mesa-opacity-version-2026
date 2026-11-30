@@ -20,7 +20,7 @@ import os
 import matplotlib.pyplot as plt
 
 from matplotlib.patches import Polygon
-import mesa_reader as mr
+import mesa_h5 as mr
 import numpy as np
 
 import stellar_regimes as sr

@@ -4,7 +4,7 @@ import os
 
 import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
-import mesa_reader as mr
+import mesa_h5 as mr
 import numpy as np
 
 import utils

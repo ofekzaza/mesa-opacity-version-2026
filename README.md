@@ -73,6 +73,13 @@ The mode is set in `inlist_project` with `x_character_ctrl(1)`: `'hdf5'` (defaul
 
 `10m-bintest` is the validation folder (a short `10m-ours_reduction` run in `'hdf5+ascii'` mode): `./mk && ./rn && ./check` compares every HDF5 file with its ASCII twin, value by value.
 
+All existing LOGS are in this format. The plotting scripts read them through `mesa_h5.py`, a drop-in for `mesa_reader` (`import mesa_h5 as mr`): paths like `LOGS/history.data` are read from `LOGS/history.h5`, and folders that still have ASCII logs are read with `mesa_reader` as before.
+
+`log_tools/` (Fortran; build with `log_tools/build`) converts old logs:
+
+- `log_tools/convert_ascii_run <folder>` converts `<folder>/LOGS` from ASCII, checks every file against the ASCII value by value, and only then deletes the ASCII.
+- `log_tools/legacy_h5_to_hdf5 <LOGS>` converts logs written by the older `mesa-logs-binary-v1` converter (`mesa_logs_binary.zip`). That converter dropped the profile headers; `model_number` is restored from `profiles.index`, and `num_zones`, `star_age`, `time_step`, `star_mass`, `he/co/fe/neutron_rich_core_mass`, `kh_timescale` and `center_h1/he4/c12/o16/ne20` from the history row of the same model (MESA writes those from the same variables). The other header items are not available for those runs.
+
 # Creating graphs
 
 Once all simulations are finished, run `uv run main.py` to generate all the graphs in the `plotted_results` folder.
