@@ -1,0 +1,774 @@
+%% por_paper.tex -- skeleton of the POR paper (Eshet & Shaviv), written from points.md.
+%% Build:  cd apj_por_skeleton && latexmk por_paper.tex   ->  build/por_paper.pdf
+%% Notes for the authors: NOTES.md.   Figures are read from ../plotted_results/.
+\documentclass[twocolumn]{aastex631}
+\pdfminorversion=7
+\usepackage{amsmath} % equation*, \text, \implies in Appendix A
+\shorttitle{Porosity-motivated Opacity Reduction in MESA}
+\shortauthors{Eshet \& Shaviv}
+\newcommand{\Ms}{M_\odot}
+\newcommand{\Rs}{R_\odot}
+\newcommand{\Ls}{L_\odot}
+\newcommand{\Xc}{X_{\rm c}}
+\newcommand{\fk}{f_\kappa}
+\newcommand{\Gt}{\Gamma_{0}}
+\newcommand{\Tc}{T_{\rm c}}
+\newcommand{\Teff}{T_{\rm eff}}
+\newcommand{\Mdot}{\dot{M}}
+\newcommand{\plots}{../plotted_results}
+%% Skeleton-only markup
+\newcommand{\authnote}[1]{\textcolor{red}{\textbf{[AUTHORS: #1]}}}
+\newcommand{\figneeded}[1]{\fbox{\parbox{0.6\textwidth}{\centering\vspace{6mm}%
+  \textbf{FIGURE TO BE MADE}\\[3pt]#1\vspace{6mm}}}}
+\DeclareRobustCommand{\src}[1]{{\footnotesize\path{#1}}}
+%% Many floats per page of text in a skeleton; all figures are figure* (see NOTES.md).
+\renewcommand{\topfraction}{0.95}\renewcommand{\dbltopfraction}{0.95}
+\renewcommand{\textfraction}{0.03}\renewcommand{\dblfloatpagefraction}{0.8}
+\setcounter{topnumber}{4}\setcounter{dbltopnumber}{3}\setcounter{totalnumber}{6}
+
+\begin{document}
+\title{Porosity-motivated Opacity Closure for Radiation-dominated Stellar Envelopes in MESA}
+\author{Ofek Eshet}
+\affiliation{Racah Institute of Physics, Hebrew University of Jerusalem, Jerusalem, Israel}
+\author{Nir J. Shaviv}
+\affiliation{Racah Institute of Physics, Hebrew University of Jerusalem, Jerusalem, Israel}
+
+\begin{abstract}
+The evolution of luminous massive stars depends sensitively on the treatment of
+energy transport in radiation-dominated envelopes. Opacity peaks and inefficient
+convection can produce extended low-density layers, density inversions, and severe
+numerical stiffness. We examine a local opacity-reduction prescription motivated by
+the instability-induced reduction of the opacity in the inhomogeneities that arise
+near the Eddington luminosity. We implement this Porosity-motivated Opacity
+Reduction (POR) in MESA and compare it with standard transport, MLT++, and
+superadiabatic reduction (SAR), in models between 10 and 300\,$\Ms$. We find that
+POR is more stable and more easily integrates higher-mass stars, out of the box, than
+SAR, though it is typically 5\% slower. For example, POR integrates a 100\,$\Ms$
+star from the pre-main sequence up to silicon-$\alpha$ onset, at $10^9$\,K, with
+$Z=0.02$ and hot Dutch winds, where SAR starts to fail at 70\,$\Ms$. Moreover, POR is
+physically motivated and can describe locally super-Eddington radiative luminosities.
+Both schemes are much more stable than standard transport and MLT++. Small density
+inversions remain, as does the envelope ``inflation'' seen on the main sequence for
+very high mass stars. Integration of a 300\,$\Ms$ star becomes prohibitively slow at
+around 1.1\,Myr, when the star reaches the bi-stability jump of the wind recipe.
+However, such models are unrealistic, as they do not consider the super-Eddington
+winds that will arise.
+
+% \authnote{This is your abstract with three changes. (1) ``Solar metallicity'' is
+% written $Z=0.02$. (2) The 300\,$\Ms$ slowdown: the gas pressure is below 1\% of the
+% total from the ZAMS on, and the slowdown sets in abruptly at 1.115\,Myr, when
+% $\Teff$ reaches the bi-stability jump (Section~\ref{sec:vms}). (3) ``Both schemes are
+% much more stable than standard transport and MLT++'' is kept, but it rests on your
+% earlier runs; the grid of this paper has those two treatments only at 30\,$\Ms$,
+% where nothing fails.}
+% \end{abstract}
+\keywords{stars: evolution --- stars: massive --- stars: interiors --- stars: mass loss --- methods: numerical: Eddington Luminosity --- opacity}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Introduction}\label{sec:intro}
+
+The envelopes of massive stars contain layers, around the iron and helium opacity
+peaks, in which the radiative luminosity approaches or exceeds the local Eddington
+luminosity. One-dimensional (1D) stellar evolution codes handle these layers poorly.
+Convection there is inefficient, the hydrostatic solution develops an extended,
+tenuous envelope with a density inversion \citep{sanyal15,sanyal17,agrawal22}, the
+timestep collapses, and the calculation stalls.
+
+MESA provides two remedies, and both act on convection. MLT++ \citep{paxton13} reduces
+the superadiabaticity of radiation-dominated convective layers. The implicit
+superadiabatic reduction (SAR) of \citet{jermyn23} does so locally and implicitly.
+Both are numerical devices: they are designed to let the calculation proceed, not to
+represent a specific physical process \citep{jermyn23}. In practice they are often
+combined with controls tuned star by star, and with strong mass loss that removes the
+troublesome envelope.
+\authnote{Add references for case-by-case tuning. suggestions: {as Examplee MESA suite tests with the countless lines of configurations to allow star to reach high Si burn}}
+
+Here we take a third route, which acts on the opacity. A layer near the Eddington
+limit does not remain homogeneous: radiation-hydrodynamic instabilities make it
+porous, radiation escapes preferentially through the low-density channels, and the
+effective opacity felt by the gas drops \citep{shaviv98,shaviv00,shaviv01}. The same
+physics, further out, drives super-Eddington winds
+\citep[SEW;][]{shaviv01b,owocki04}. We introduce a Porosity-motivated Opacity
+Reduction (POR), a 1D stand-in for this effect: wherever the local Eddington ratio
+exceeds a threshold, the opacity is multiplied by a factor slightly below one.
+
+Our guiding principle was the smallest possible change to MESA for the largest
+possible gain. POR is one short routine, and every model in this paper uses the same
+basic, nearly out-of-the-box configuration. We deliberately did not adjust controls
+case by case to get each star through. With this configuration POR evolves stars of
+10 to 100\,$\Ms$ from the pre-main sequence (PMS) to the onset of silicon-$\alpha$
+burning, and a 300\,$\Ms$ star through most of its main sequence.
+
+The paper is organized as follows. Section~\ref{sec:methods} presents the physical
+reasoning, the POR prescription, and the models. Section~\ref{sec:results} presents
+the results: the evolution with POR, the comparison with SAR and MLT++, a very
+massive star, and the density inversions and inflation of the envelopes.
+Section~\ref{sec:discussion} discusses the strengths and weaknesses of POR, and
+Section~\ref{sec:conclusions} summarizes. The super-Eddington winds themselves are
+not implemented here and are the planned next step.\authnote{Do we want to mention SEW here?}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Methods}\label{sec:methods}
+
+\subsection{Physical reasoning}\label{sec:physics}
+
+The classical Eddington limit assumes a homogeneous medium. If the gas is structured
+on scales that the mean model does not resolve, the radiative force per unit mass is
+set by the flux-weighted opacity,
+\begin{equation}
+\kappa_{\rm eff}=\frac{\langle\kappa\rho F\rangle}{\langle\rho\rangle\langle F\rangle},
+\label{eq:keff}
+\end{equation}
+and when the flux avoids the dense regions $\kappa_{\rm eff}$ is smaller than the
+microscopic opacity. The luminosity that the layer can carry while remaining bound is
+then larger than the classical Eddington luminosity \citep{shaviv98}. This is
+required, for example, to explain how $\eta$~Carinae shed so little mass during its
+long super-Eddington eruption \citep{shaviv00}.
+
+The inhomogeneity arises by itself. Radiatively supported atmospheres are unstable
+above a critical Eddington ratio of about 0.5--0.85, on dynamical timescales, even
+for pure electron-scattering opacity \citep{shaviv01}. Deep in the atmosphere the
+resulting porosity lowers the effective opacity and keeps the layer bound. Higher up,
+where the structures become optically thin, the full opacity is recovered and a
+continuum-driven wind is launched, with a mass-loss rate fixed by the porous layer
+below \citep{shaviv01b,owocki04}. Three-dimensional radiation-hydrodynamic
+simulations of massive-star envelopes find the same anticorrelation between density
+and radiative flux and the same reduction of the radiative force
+\citep{jiang15,jiang17,jiang18,schultz20,jiang23}.
+
+POR represents the first half of this picture, the reduced opacity below the
+photosphere. The second half, the wind, is left for future work. \authnote{change content? to not menthion SEW?}
+
+\subsection{The POR prescription}\label{sec:por}
+
+The quantity that controls the effect is the local Eddington ratio
+\begin{equation}
+\Gamma\equiv\frac{L_{\rm rad}}{L_{\rm Edd}} ,
+\end{equation}
+in which the luminosity is the radiative luminosity only, not the total: convective
+flux exerts no radiative force on the gas. In hydrostatic equilibrium and in the
+diffusion approximation $\Gamma$ follows from local quantities
+(Appendix~\ref{app:gamma}),
+\begin{equation}
+\Gamma=\frac{dP_{\rm rad}/dr}{dP/dr}=\frac{4aT^4}{3P}\,\nabla,
+\qquad \nabla\equiv\frac{d\ln T}{d\ln P},
+\label{eq:gamma}
+\end{equation}
+where $\nabla$ is the actual temperature gradient of the model.
+
+POR multiplies the opacity by a factor $\fk\le1$ in every zone in which $\Gamma$
+exceeds a threshold $\Gt$. For such a zone we define a target factor
+\begin{equation}
+f_{\rm t}=\frac{1}{1+(\Gamma-\Gt)},
+\label{eq:target}
+\end{equation}
+and apply a fraction $\alpha$ of the step from unity toward it,
+\begin{equation}
+\fk=(1-\alpha)+\alpha f_{\rm t}, \qquad \Gamma>\Gt ,
+\label{eq:law}
+\end{equation}
+with $\fk=1$ for $\Gamma\le\Gt$. We use $\Gt=0.8$ and $\alpha=0.1$. The reduction is
+then 1.7\% at $\Gamma=1$.
+
+The two constants were set by trial and error. The threshold $\Gt=0.8$ is close to
+the Eddington limit and still safely below it, and it lies within the range in which
+the instabilities set in \citep{shaviv01}; its proper value should eventually be
+taken from simulations that show at which $\Gamma$ the porosity effect begins. The
+factor $\alpha$ keeps the change of the opacity small and smooth, so that the MESA
+solver and its derivatives are not disturbed. The prescription is applied in every
+zone with $\Gamma>\Gt$, whatever its location or its mode of energy transport.
+
+\begin{figure*}[t!]
+\centering\figneeded{The multiplier $\fk(\Gamma)$ of Equation~(\ref{eq:law}) and the
+target $f_{\rm t}(\Gamma)$ of Equation~(\ref{eq:target}), with the threshold
+$\Gt=0.8$ marked. A cartoon of a porous layer could be added as a second panel.}
+\caption{Placeholder: the POR opacity multiplier as a function of the local
+Eddington ratio.\label{fig:law}}
+\end{figure*}
+
+\subsection{Implementation in MESA}\label{sec:impl}
+
+POR is implemented in MESA r26.4.1 as an extension routine. MESA itself is not modified
+(Appendix~\ref{app:code}). MESA calls the routine every iteration of the solver. For each zone the routine evaluates
+Equation~(\ref{eq:gamma}) from the temperature, the pressure and the temperature
+gradient of the model, takes its absolute value, and returns $\fk$ of
+Equation~(\ref{eq:law}), which MESA applies to the opacity.
+\authnote{One point to settle before the text is expanded. You describe $\alpha$ as
+the step of a series that approaches the final value. In the routine the array that
+would carry the series from one call to the next is reset to 1 at the start of every
+call (line ``\texttt{extra\_opacity\_factor\_memory\_target = 1}''), so only the first
+step is ever taken: the applied factor is exactly Equation~(\ref{eq:law}) and never
+goes below $1-\alpha=0.9$. The saved profiles confirm this. If the series is wanted,
+that line has to go and the runs repeated; if not, the README should be corrected.
+Also: the routine hardcodes $a=7.5646\times10^{-15}$ (MESA uses
+$7.5657\times10^{-15}$) and unused, mistyped values of $G$, $c$ and $\pi$.}
+
+\subsection{Schemes used for comparison}\label{sec:schemes}
+
+We compare four treatments of the near-Eddington layers. \emph{Default} uses none.
+\emph{MLT++} is MESA's older scheme (\texttt{okay\_to\_reduce\_gradT\_excess}), which
+reduces the superadiabatic excess of the temperature gradient explicitly
+\citep{paxton13}. \emph{SAR} is the implicit scheme of \citet{jermyn23}
+(\texttt{use\_superad\_reduction}), which divides the excess of the radiative gradient
+over the Ledoux gradient by a factor that grows with the expected Eddington ratio. We
+run SAR with $\Gamma_{\rm c}=0.5$, $\alpha_1=\alpha_2=2$ and $\delta_{\rm c}=10^{-2}$,
+following Figure~17 of \citet{jermyn23}; in our earlier trials the default strengths
+($\alpha_1=\alpha_2=5$) were less stable with our configuration.
+\authnote{Those trials are not among the archived runs. Add one or two of them
+(e.g.\ 80 and 100\,$\Ms$ with $\alpha=5$) to the paper, since \citet{jermyn23} use
+$\alpha=5$ for their own grid and a referee will ask.}
+\emph{POR} is the scheme of Section~\ref{sec:por}. POR differs from the other two in
+kind: it acts on the opacity, in every zone above the threshold, and by a bounded
+amount, whereas MLT++ and SAR act on the convective temperature gradient.
+
+\subsection{Stellar models}\label{sec:models}
+
+All models share one basic configuration (Table~\ref{tab:config}): $Z=0.02$,
+time-dependent convection (TDC), and the hot ``Dutch'' wind
+\citep{glebbeek09,vink01,nugis00} scaled by 2/3, with no cool wind. The winds are
+deliberately basic and weak. They serve only to have mass loss in the models, and
+they leave the stars with massive hydrogen-rich envelopes, which is the demanding
+case for the envelope treatment. The models of 10--30\,$\Ms$ have additional configuration because of their low mass in order to reach si-$\alpha$ ignition \ref{tab:config}.
+Everything else is the MESA default, except timestepping controls.
+
+The grid consists of POR and SAR models of $10,20,\ldots,100\,\Ms$, each evolved
+twice, from the PMS and from the zero-age main sequence (ZAMS). At 30\,$\Ms$ we add
+Default and MLT++ models, to repeat the comparison of Figure~17 of \citet{jermyn23}
+with POR included. A 300\,$\Ms$ POR model is evolved from the PMS. The models are
+stopped at MESA's \texttt{phase\_Si\_Burn} flag, the onset of silicon-$\alpha$
+burning (the luminosity of $\alpha$ captures on silicon exceeds $100\,\Ls$), which
+they reach at a central temperature of about $10^9$\,K. This is an ignition
+criterion: silicon is far from exhausted. The 10\,$\Ms$ models are stopped at the
+corresponding neon-$\alpha$ flag. A run that does not reach its flag ends at MESA's
+minimum timestep. Finally, one 20\,$\Ms$ POR model is followed beyond the flag to a
+central temperature of $\log(\Tc/{\rm K})=9.6$; the phases after silicon-$\alpha$
+ignition are short and need additional, more accurate numerical settings, which we
+took from the MESA test suite for this run only.
+
+\begin{deluxetable*}{lll}
+\tablecaption{Model configuration. All none MESA r26.4.1 configuration defaults.\label{tab:config}}
+\tablehead{\colhead{Setting} & \colhead{MESA control and value} & \colhead{Applies to}}
+\startdata
+Composition & \texttt{Metalicity 2\%} & all\\
+Convection & \texttt{MLT option 'TDC'} & all\\
+Wind & Dutch hot wind scheme with scaling factor of two thirds, with no cool wind & all\\
+Network & \texttt{approx21\_cr60\_plus\_co56.net} & 10--30\,$\Ms$\\
+Mixing & \texttt{use Ledoux criterion Langer with $\alpha$ semiconvection of 0.01} & 10--30\,$\Ms$\\
+Near-Eddington treatment & Default / POR / SAR / MLT++ & all\\
+\enddata
+\tablenotetext{a}{300\,$\Ms$ run was stopped by hand at 1.52\,Myr.}
+\end{deluxetable*}
+
+\authnote{Data used. All grid numbers below are from the runs of 2026 November
+13--16, stored in \src{mesa_logs_binary.zip}; they match the current inlists and the
+plots. The \src{LOGS/} folders hold October runs, which for 10--30\,$\Ms$ used an
+older configuration. Wall-clock times and termination codes are from
+\src{runs_summary.xlsx}. Details in \src{NOTES.md}.}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Results}\label{sec:results}
+
+\subsection{Evolution with POR from 10 to \texorpdfstring{100\,$\Ms$}{100 Msun}}\label{sec:grid}
+
+With the basic configuration, every POR model started from the PMS reaches its
+stopping point (Figure~\ref{fig:hrgrid}). The 100\,$\Ms$ model does so after 69{,}598
+steps, at an age of 3.10\,Myr, with a mass of 70.6\,$\Ms$ and
+$\log(\Tc/{\rm K})=9.04$. Of the models started from the ZAMS, those of
+10--80\,$\Ms$ reach the stop as well, while the 90 and 100\,$\Ms$ models end at the
+minimum timestep at $\log\Tc=9.00$ and 9.03, within a year of it
+(Table~\ref{tab:outcome}). The 20\,$\Ms$ model that was followed further reaches
+$\log\Tc=9.62$, with central oxygen exhausted and the centre composed mainly of
+$^{28}$Si (0.58 by mass) and $^{32}$S (0.19).
+
+POR itself is a gentle correction (Figure~\ref{fig:fmap}). On the main sequence it is
+inactive at 10 and 20\,$\Ms$, where $\Gamma<\Gt$ everywhere, and it lowers the
+opacity by at most 0.8\% at 30\,$\Ms$. From 40\,$\Ms$ upward it acts in a thin layer
+around the iron opacity peak, $\log T\simeq5.0$--5.5, which contains
+$10^{-6}$--$2\times10^{-5}\,\Ms$, and the reduction there is 1.3\% at 40\,$\Ms$ and 2\% at
+60--100\,$\Ms$. After the main sequence the active region extends through the
+convective envelope of the supergiant, with reductions of 0.5--1.5\%, and for a short
+time the layer at the hydrogen recombination front reaches $\Gamma\simeq5$--6, where
+POR approaches its ceiling ($\fk\simeq0.92$). In late burning phases
+radiation-dominated zones in the core also exceed the threshold and are reduced, as
+intended by the prescription.
+
+\begin{figure*}[t!]
+\centering\includegraphics[width=0.62\textwidth]{\plots/hr_mass_comparison/HR_ours_masses_30-100m_pre_ms.png}
+\caption{Hertzsprung--Russell diagram of the POR models of 30--100\,$\Ms$, from the PMS
+(circles) to the onset of silicon-$\alpha$ burning (squares). All tracks are complete.
+The dashed line is the Humphreys--Davidson limit \citep{hd79}: with the weak winds
+used here, and no cool wind, the models of 50\,$\Ms$ and above end as red supergiants
+above it. Source: \src{hr_mass_comparison/HR_ours_masses_30-100m_pre_ms.png}.\label{fig:hrgrid}}
+\end{figure*}
+
+\begin{figure*}[t!]
+\centering\includegraphics[width=0.62\textwidth]{\plots/plot100m_pre_ms/HEATMAP_100_ours_reduction_extra_opacity_factor_vs_logRho_xstar_age.png}
+\caption{The POR opacity factor, in per cent, in the 100\,$\Ms$ model as a function of
+density and of the time left to the end of the run. On the main sequence (left) the
+reduction is about 2\% and confined to the iron-peak layer near $\log\rho\simeq-8$.
+After the main sequence a reduction of about 1\% covers the convective envelope.
+Source: \src{plot100m_pre_ms/HEATMAP_100_ours_reduction_extra_opacity_factor_vs_logRho_xstar_age.png}.\label{fig:fmap}}
+\end{figure*}
+
+\subsection{Four schemes at \texorpdfstring{30\,$\Ms$}{30 Msun}}\label{sec:thirty}
+
+Figure~\ref{fig:thirty} shows the four 30\,$\Ms$ models, the analogue of Figure~17 of
+\citet{jermyn23}. The POR, SAR and Default tracks coincide. The three models leave
+the main sequence at 5.10\,Myr, have the same luminosity in the Hertzsprung gap, and
+end as red supergiants of 28.85\,$\Ms$ with $\log L/\Ls=5.41$ and helium cores of
+9.66--9.67\,$\Ms$. POR therefore does not alter a star that does not need it. The
+MLT++ model departs from the other three: its main sequence is 1\% longer, it is
+0.04\,dex more luminous in the Hertzsprung gap, and it ends with a 5\% more massive
+helium core (10.13\,$\Ms$), 200--300\,K hotter than the others. The models
+started from the ZAMS show the same differences. POR and SAR thus give the more
+reasonable result at this mass, in the sense that they preserve the unmodified
+evolution where it can be computed.
+\authnote{``MLT++ behaves erratically'' is not what these four runs show: the MLT++
+track is offset but smooth, and all four runs finish with zero retries in about 7500
+steps. The numerical variations of MLT++ are reported by \citet{jermyn23} for the
+blueward evolution after the red-supergiant phase, which our models, having no cool
+wind, never enter. Either cite them for it or show a run of yours that does it.}
+
+\begin{figure*}[t!]
+\centering\includegraphics[width=0.55\textwidth]{\plots/plot30m_pre_ms/mass_30_hr_diagram_comparison.png}
+\caption{Hertzsprung--Russell tracks of the 30\,$\Ms$ models with POR, SAR, MLT++ and
+Default, from the PMS to the onset of silicon-$\alpha$ burning (circles). POR, SAR and
+Default are indistinguishable; MLT++ is more luminous after the main sequence and
+ends hotter. Source: \src{plot30m_pre_ms/mass_30_hr_diagram_comparison.png}.\label{fig:thirty}}
+\end{figure*}
+
+\subsection{POR compared with SAR}\label{sec:sar}
+
+\emph{Evolution.} Where SAR integrates, the two schemes give very similar
+evolution (Figure~\ref{fig:hrpair}). In 17 of the 20 pairs the main-sequence
+lifetimes agree within 0.7\% (16 within 0.2\%), the luminosities at $\Xc=0.3$ within
+0.01\,dex, and the masses at the end of the main sequence within 2\%. The remaining
+three pairs (40, 50 and 60\,$\Ms$) differ by 4--15\% in main-sequence lifetime because
+one of the two models, SAR twice and POR once, has an episode of convective-core
+growth that brings fresh hydrogen to the centre. The one systematic difference is in
+the radius: at equal central hydrogen the POR models are larger, by 0.5\% at
+30\,$\Ms$, 6\% at 60\,$\Ms$ and 18\% at 100\,$\Ms$ (Table~\ref{tab:pairs}), because
+POR keeps the radiatively supported layer that SAR turns into a convective one.
+
+\emph{Stability.} POR is the more stable scheme (Table~\ref{tab:outcome}). It reaches
+the stopping point in 18 of its 20 runs, and in all ten started from the PMS. SAR
+reaches it in 13 of 20: it fails with \texttt{min\_timestep\_limit} at 70\,$\Ms$ (ZAMS
+start) and at 80, 90 and 100\,$\Ms$ (both starts), at $\log\Tc\simeq9.0$ with 7--10\%
+of carbon left in the centre. These failures, like the two of POR, occur in the last
+year before the stop; SAR carries the stars through hydrogen and helium burning and
+most of carbon burning. Neither scheme received any help from tuning, and both ran
+with the same weak winds: POR does not rely on strong mass loss to remove the
+difficult envelope.
+\authnote{Two facts to include or answer. POR needs more retries than SAR at the top
+of the grid (905--3359 at 90--100\,$\Ms$ against 234--947). And the statements that
+Default fails above about 40\,$\Ms$ and that MLT++ needs much stronger winds come
+from your earlier runs; add them to the grid (Default and MLT++ at, say, 50 and
+80\,$\Ms$ with this configuration) so that the abstract's sentence has data behind
+it.}
+
+\emph{Cost.} POR is slower. For the 13 pairs in which both schemes reach the same
+stop the wall-clock time of POR is larger by 5\% on average (median 4\%). The
+difference grows with mass: 2--4\% at 10--30\,$\Ms$, 5--11\% at 40--50\,$\Ms$, and
+30\% at 60--70\,$\Ms$ for the PMS-start models, with a corresponding increase in the
+number of steps (Table~\ref{tab:pairs}).
+
+\emph{Super-Eddington layers.} The two schemes treat the iron-peak layer in opposite
+ways (Figure~\ref{fig:gammamaps}). SAR moves flux into convection until the radiative
+luminosity is sub-Eddington: in the SAR models of 40--100\,$\Ms$, $\Gamma$ stays
+below 0.98 everywhere and at all times. POR leaves the flux radiative and lowers the
+opacity slightly, and the layer remains super-Eddington: on the main sequence the POR
+models of 50--100\,$\Ms$ have a layer with $\Gamma>1$ in 67--88\% of the saved
+profiles, with maxima of 1.01--1.07 that increase with mass, and after the main
+sequence $\Gamma$ briefly reaches 5--6. A locally super-Eddington radiative
+luminosity in a bound, porous layer is what the physical picture of
+Section~\ref{sec:physics} calls for, and POR can represent it.
+\authnote{``SAR never shows $\Gamma>1$'' holds from 40\,$\Ms$ upward. In the
+10--30\,$\Ms$ models SAR, like Default and POR, shows $\Gamma=1.4$--4 in a few
+post-main-sequence profiles, in thin semiconvective layers where the semiconvection
+option of those runs sets $\nabla=\nabla_{\rm rad}$ and SAR does not act.}
+
+\begin{figure*}[t!]
+\centering\includegraphics[width=0.55\textwidth]{\plots/plot80m_pre_ms/mass_80_hr_diagram_comparison.png}
+\caption{Hertzsprung--Russell tracks of the 80\,$\Ms$ POR and SAR models from the PMS.
+The tracks coincide on the main sequence and during core helium burning; POR is
+somewhat cooler at the end of the main sequence. The POR model reaches the onset of
+silicon-$\alpha$ burning; the SAR model stops at the minimum timestep shortly before
+it. Source: \src{plot80m_pre_ms/mass_80_hr_diagram_comparison.png}.\label{fig:hrpair}}
+\end{figure*}
+
+\begin{figure*}[t!]
+\centering
+\includegraphics[width=0.49\textwidth]{\plots/plot60m_pre_ms/HEATMAP_60_ours_reduction_L_div_Ledd_effective_vs_logRho.png}
+\includegraphics[width=0.49\textwidth]{\plots/plot60m_pre_ms/HEATMAP_60_supereduction_a=2_reduction_L_div_Ledd_effective_vs_logRho.png}
+\caption{The local Eddington ratio $\Gamma$ (profile column
+\texttt{L\_div\_Ledd\_effective}, Equation~\ref{eq:gamma}) throughout the 60\,$\Ms$
+models, as a function of density and model number. Left: POR. Right: SAR. Note the
+colour scales. With SAR the scale ends at 0.93: the iron-peak layer near
+$\log\rho\simeq-8$ is held below the Eddington limit throughout. With POR the scale
+extends above 5: the same layer sits at $\Gamma\simeq1$ on the main sequence and a
+near-surface layer exceeds it by a large factor after the main sequence. Sources:
+\src{plot60m_pre_ms/HEATMAP_60_ours_reduction_L_div_Ledd_effective_vs_logRho.png},
+\src{plot60m_pre_ms/HEATMAP_60_supereduction_a=2_reduction_L_div_Ledd_effective_vs_logRho.png}.
+\authnote{The POR panel is dominated by the brief peak and hides the main-sequence
+values. A line plot of the maximum $\Gamma$ against age for both schemes, with
+$\Gamma=1$ marked, would make the point directly.}\label{fig:gammamaps}}
+\end{figure*}
+
+\begin{deluxetable*}{rccccccccc}
+\tablecaption{POR and SAR by initial mass (PMS start)\label{tab:pairs}}
+\tablehead{
+\colhead{$M_{\rm i}$} & \multicolumn{2}{c}{$\Gamma_{\max}$, main sequence} &
+\multicolumn{2}{c}{$\Gamma_{\max}$, whole run} & \colhead{$\fk$} &
+\colhead{Inversion} & \colhead{$R_{\rm POR}/R_{\rm SAR}$} &
+\colhead{$N_{\rm POR}/N_{\rm SAR}$} & \colhead{$t_{\rm POR}/t_{\rm SAR}$}\\
+\colhead{($\Ms$)} & \colhead{POR} & \colhead{SAR} & \colhead{POR} & \colhead{SAR} &
+\colhead{(MS)} & \colhead{(dex, MS)} & \colhead{($\Xc=0.3$)} & \colhead{} & \colhead{}}
+\startdata
+10 & 0.355 & 0.359 & 2.83 & 3.41 & 1.000 & 0 & 1.000 & 1.01 & 1.03 \\
+20 & 0.733 & 0.703 & 2.29 & 1.40 & 1.000 & 0 & 1.000 & 1.03 & 1.04 \\
+30 & 0.887 & 0.822 & 3.74 & 3.98 & 0.995 & 0 & 1.005 & 1.01 & 1.02 \\
+40 & 0.969 & 0.882 & 4.72 & 0.90 & 0.987 & 0.021 & 1.039 & 1.05 & 1.11 \\
+50 & 1.012 & 0.912 & 5.46 & 0.92 & 0.983 & 0.067 & 1.049 & 1.08 & 1.05 \\
+60 & 1.038 & 0.930 & 5.94 & 0.93 & 0.981 & 0.111 & 1.063 & 1.16 & 1.30 \\
+70 & 1.058 & 0.943 & 6.00 & 0.94 & 0.980 & 0.154 & 1.089 & 1.10 & 1.32 \\
+80 & 1.069 & 0.953 & 6.20 & 0.95 & 0.980 & 0.198 & 1.119 & 1.14\tablenotemark{a} & 1.18\tablenotemark{a} \\
+90 & 1.073 & 0.961 & 6.25 & 0.96 & 0.980 & 0.231 & 1.151 & 1.21\tablenotemark{a} & 1.27\tablenotemark{a} \\
+100 & 1.074 & 0.967 & 6.33 & 0.97 & 0.981 & 0.258 & 1.184 & 1.31\tablenotemark{a} & 1.55\tablenotemark{a} \\
+\enddata
+\tablenotetext{a}{The SAR model ends at the minimum timestep shortly before the stop that the POR model reaches.}
+\tablecomments{$\Gamma_{\max}$: largest $\Gamma$ in the envelope ($\log T<7$, optical
+depth above 10) over the saved profiles, on the main sequence ($0.01<\Xc<0.69$) and
+over the whole run after the ZAMS. $\fk$: median over the main-sequence profiles of
+the smallest opacity factor in the model. Inversion: largest outward rise of the
+density on the main sequence with POR; the SAR models have none. $R$: radius at
+$\Xc=0.3$. $N$: number of steps. $t$: wall-clock time.}
+\end{deluxetable*}
+
+\begin{deluxetable}{rcccc}
+\tablecaption{Outcome of the grid runs\label{tab:outcome}}
+\tablehead{\colhead{$M_{\rm i}$} & \multicolumn{2}{c}{POR} & \multicolumn{2}{c}{SAR}\\
+\colhead{($\Ms$)} & \colhead{PMS} & \colhead{ZAMS} & \colhead{PMS} & \colhead{ZAMS}}
+\startdata
+10 & Ne (8.58) & Ne (8.59) & Ne (8.59) & Ne (8.59)\\
+20 & Si (9.08) & Si (9.09) & Si (9.08) & Si (9.10)\\
+30 & Si (9.01) & Si (9.04) & Si (9.01) & Si (9.04)\\
+40 & Si (9.02) & Si (9.02) & Si (9.02) & Si (9.02)\\
+50 & Si (9.02) & Si (9.02) & Si (9.02) & Si (9.02)\\
+60 & Si (9.03) & Si (9.02) & Si (9.02) & Si (9.02)\\
+70 & Si (9.02) & Si (9.02) & Si (9.02) & $\Delta t$ (9.00)\\
+80 & Si (9.03) & Si (9.03) & $\Delta t$ (9.00) & $\Delta t$ (9.00)\\
+90 & Si (9.02) & $\Delta t$ (9.00) & $\Delta t$ (9.00) & $\Delta t$ (9.00)\\
+100 & Si (9.04) & $\Delta t$ (9.03) & $\Delta t$ (8.99) & $\Delta t$ (9.00)\\
+\enddata
+\tablecomments{Si, Ne: the run reached its silicon-$\alpha$ or neon-$\alpha$ flag.
+$\Delta t$: the run ended at the minimum timestep. In parentheses,
+$\log(\Tc/{\rm K})$ of the last model. The 30\,$\Ms$ Default and MLT++ models all
+reach the Si flag.}
+\end{deluxetable}
+
+\subsection{A very massive star}\label{sec:vms}
+
+POR also evolves a 300\,$\Ms$ star from the PMS with the same basic physical
+configuration. The run is very slow. It took about a month of computing to reach an
+age of 1.52\,Myr, where we stopped it, after 1.86 million steps; we estimate that one
+to two more months would be needed to complete it. At that point the star has
+198\,$\Ms$, a central hydrogen fraction of 0.27, $\log L/\Ls=6.81$ and
+$\Teff=33{,}000$\,K (Figures~\ref{fig:vmshr} and \ref{fig:vmsmass}).
+
+Convection in this star is very efficient. The convective core contains 85--94\% of
+the mass throughout the run, so that essentially all the hydrogen of the star is
+carried to the centre, and the star evolves almost homogeneously: at the end the
+hydrogen fraction is 0.27 in the core and 0.28 at the surface
+(Figure~\ref{fig:vmscomp}). The wind meanwhile uncovers layers that were processed in
+the core. The surface hydrogen fraction falls below 0.4 at 1.42\,Myr, while the centre
+still has $\Xc=0.30$, and the star becomes a hydrogen-rich Wolf--Rayet star while it
+is burning only hydrogen in its core. From then on the Wolf--Rayet branch of the wind
+recipe \citep{nugis00} applies, the mass-loss rate rises to
+$3\times10^{-4}\,\Ms\,{\rm yr^{-1}}$, and the star descends in luminosity at a nearly
+constant effective temperature (Figure~\ref{fig:vmshr}). This behaviour, a nearly
+fully convective, chemically homogeneous star that is stripped on the main sequence
+and evolves vertically in the Hertzsprung--Russell diagram, resembles the very
+massive star models of \citet{sabhahit22}.
+
+At the end of the run the mass-loss timescale $M/|\Mdot|$ and the hydrogen-burning
+timescale $\Xc/|\dot X_{\rm c}|$ are both 0.8\,Myr, so that the star will lose a
+large part of its remaining mass before it leaves the main sequence. We expect it to
+be stripped to roughly 60\,$\Ms$.
+\authnote{Give the argument for 60\,$\Ms$; the run ends at 198\,$\Ms$ and does not
+show it. Note also that mass loss outpaces core hydrogen burning only after
+1.42\,Myr: before that $M/|\Mdot|$ is 3--9\,Myr against 1--3\,Myr for hydrogen. For
+comparison, the Galactic models of \citet{sabhahit22} reach the end of the main
+sequence near 30\,$\Ms$.}
+
+The cost of the calculation is set by the wind recipe more than by the envelope. Up
+to 1.115\,Myr the model advances in steps of 3--5\,yr. It then reaches the
+bi-stability jump of the \citet{vink01} rates, at $\Teff\simeq25{,}900$\,K, and stays
+pinned to it for 0.3\,Myr while the mass-loss rate switches back and forth between
+its two branches; the timestep falls to 0.3\,yr, and to 0.1\,yr in the Wolf--Rayet
+phase that follows (the jitter at $\log\Teff\simeq4.41$ in Figure~\ref{fig:vmshr}).
+\authnote{Your notes relate the slowdown to the gas pressure dropping below 1\% of
+the total. The minimum gas-pressure fraction is 0.6--0.7\% already at the ZAMS and
+changes little; what changes at 1.115\,Myr is the wind.}
+
+These results should be taken with a grain of salt. The envelope of this star is at
+the Eddington limit, with $\Gamma\simeq1$ over most of its extent
+(Section~\ref{sec:inflation}), and such a star must drive a super-Eddington wind,
+which the model does not include. The wind would change the mass-loss rate and
+probably the convection as well.
+
+\begin{figure*}[t!]
+\centering\includegraphics[width=0.55\textwidth]{\plots/plot300m_pre_ms/mass_300_hr_diagram_comparison.png}
+\caption{Hertzsprung--Russell track of the 300\,$\Ms$ POR model up to 1.52\,Myr
+(circle). The star first moves to lower temperature at rising luminosity, lingers at
+$\log\Teff\simeq4.41$ (the bi-stability jump of the wind recipe), and then, as a
+hydrogen-rich Wolf--Rayet star, moves back to $\log\Teff\simeq4.52$ and descends in
+luminosity at nearly constant temperature. Source:
+\src{plot300m_pre_ms/mass_300_hr_diagram_comparison.png}.\label{fig:vmshr}}
+\end{figure*}
+
+\begin{figure*}[t!]
+\centering\includegraphics[width=0.55\textwidth]{\plots/plot300m_pre_ms/Mass_300_H_and_mass_percent_vs_time.png}
+\caption{Mass of the 300\,$\Ms$ model, in per cent of its initial mass, and central
+hydrogen mass fraction, in per cent, against age. Central hydrogen burning proceeds
+steadily. The mass loss is slow until 1.1\,Myr and steep after 1.42\,Myr, when the
+star has become a Wolf--Rayet star. Source:
+\src{plot300m_pre_ms/Mass_300_H_and_mass_percent_vs_time.png}.\label{fig:vmsmass}}
+\end{figure*}
+
+\begin{figure*}[t!]
+\centering\includegraphics[width=0.55\textwidth]{\plots/plot300m_material_composition_pre_ms/Mass_300_ours_reduction_abundance_vs_logR.png}
+\caption{Composition of the 300\,$\Ms$ model at 1.52\,Myr as a function of radius.
+The star is chemically almost uniform from the centre to the surface: hydrogen
+(blue) is 0.27 in the convective core and 0.28 outside it. Source:
+\src{plot300m_material_composition_pre_ms/Mass_300_ours_reduction_abundance_vs_logR.png}.
+\authnote{A plot of the surface and central hydrogen fractions and of the
+convective-core mass against age would show the mixing more directly.}\label{fig:vmscomp}}
+\end{figure*}
+
+\subsection{Density inversions and inflation}\label{sec:inflation}
+
+The high-mass POR models have density inversions and inflated envelopes at their
+outer edge during most of their evolution, as other calculations of massive stars do
+\citep{sanyal15,sanyal17}. On the main sequence a density inversion is present in
+88--96\% of the saved profiles of the 40--100\,$\Ms$ models and in 97\% of those of
+the 300\,$\Ms$ model. Its depth grows from 0.02\,dex at 40\,$\Ms$ to 0.26\,dex at
+100\,$\Ms$ (Table~\ref{tab:pairs}). After the main sequence the supergiant models
+have deeper inversions, up to 1\,dex, just below the surface
+(Figure~\ref{fig:kipp}).
+
+The inversions coincide with the POR layers and with the ionization zones. On the
+main sequence every inverted zone lies inside the region where POR is active, on
+the cool side of the iron opacity peak, at $\log T=5.0$--5.25; in the 100 and
+300\,$\Ms$ models a second inversion appears at the helium ionization zone,
+$\log T\simeq4.3$--4.7. In the supergiant phase the inversion sits at the hydrogen
+and helium ionization zone, $\log T\simeq3.75$--4.5 (Figure~\ref{fig:trho}), where it
+overlaps the POR region only in part. The SAR models have no inversion on the main
+sequence, and inversions about half as deep as those of POR afterwards.
+
+The envelopes are also inflated. With the criterion of \citet{sanyal15}, measuring
+the extent of the envelope above the point where the gas pressure drops below 15\% of
+the total, the POR models of 60\,$\Ms$ and above are inflated throughout the main
+sequence, the envelope adding typically 10--30\% to the radius. In the 300\,$\Ms$
+model the envelope dominates the radius: at 1.52\,Myr the dense interior ends at
+20--25\,$\Rs$ and a nearly uniform low-density layer with $\Gamma\simeq1$ extends from
+there to the photosphere at 78\,$\Rs$ (Figure~\ref{fig:vmsenv}).
+
+These layers are where super-Eddington winds originate. Implementing the winds is
+expected to change them drastically.
+
+\begin{figure*}[t!]
+\centering\includegraphics[width=0.8\textwidth]{\plots/plot100m_pre_ms/KIPPENHAHN_100_ours_reduction_vs_mass_xstar_age.png}
+\caption{Kippenhahn diagram of the 100\,$\Ms$ POR model against the time left to the
+end of the run. Colours mark nuclear burning and hatching convection. The grey region
+with the black outline is where POR is active, and the orange region is where the
+density increases outward. On the main sequence both are confined to a surface layer
+too thin in mass to be seen; in the supergiant phase the inversion occupies the outer
+few solar masses and POR is active through much of the convective envelope. Source:
+\src{plot100m_pre_ms/KIPPENHAHN_100_ours_reduction_vs_mass_xstar_age.png}.\label{fig:kipp}}
+\end{figure*}
+
+\begin{figure*}[t!]
+\centering\includegraphics[width=0.55\textwidth]{\plots/plot60m_pre_ms/Mass_60_logT_vs_logRho.png}
+\caption{Density against temperature in the last 60\,$\Ms$ POR and SAR models, with
+the partial-ionization zones of H, He and Fe (shaded bands) and convective regions
+(thick lines). In both models the density rises outward at the cool end of the
+track, inside the H and He ionization bands. Source:
+\src{plot60m_pre_ms/Mass_60_logT_vs_logRho.png}.
+\authnote{This plot exists only for the last model of each run. The same plot for
+main-sequence models of 100 and 300\,$\Ms$, with the inverted zones and the POR zones
+marked, is needed to show the inversions at the Fe and He zones.}\label{fig:trho}}
+\end{figure*}
+
+\begin{figure*}[t!]
+\centering
+\includegraphics[width=0.47\textwidth]{\plots/plot300m_pre_ms/Mass_300_logRho_vs_R.png}
+\includegraphics[width=0.47\textwidth]{\plots/plot300m_pre_ms/Mass_300_L_div_Ledd_effective_vs_logR.png}
+\caption{The inflated envelope of the 300\,$\Ms$ model at 1.52\,Myr. Left: density
+against radius; the density falls steeply to $10^{-9}\,{\rm g\,cm^{-3}}$ near
+25\,$\Rs$ and then stays almost constant out to 70\,$\Rs$. Right: the local Eddington
+ratio $\Gamma$ against radius; it is 0.72 in the convective core and within 1\% of
+unity across most of the inflated envelope. Thick lines mark convection. Sources:
+\src{plot300m_pre_ms/Mass_300_logRho_vs_R.png},
+\src{plot300m_pre_ms/Mass_300_L_div_Ledd_effective_vs_logR.png}.\label{fig:vmsenv}}
+\end{figure*}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Discussion}\label{sec:discussion}
+
+\subsection{Strengths and weaknesses of POR}\label{sec:strengths}
+
+The results give four arguments for POR. It is physically motivated: it implements,
+in the simplest possible form, an effect that is expected from theory and seen in
+simulations, whereas MLT++ and SAR are numerical devices. It reproduces the evolution
+obtained with SAR wherever SAR integrates, and the unmodified evolution where no
+treatment is needed. It is more stable: with one basic configuration and weak winds
+it takes stars up to 100\,$\Ms$ from the PMS to the onset of silicon-$\alpha$
+burning, where SAR begins to fail at 70\,$\Ms$. And it allows what the physics
+requires, layers whose radiative luminosity exceeds the Eddington luminosity, which
+SAR removes by construction.
+
+We stress the role of the configuration in the stability comparison. Getting a single
+massive star through a difficult phase by adjusting controls or by raising the
+mass-loss rate is always possible, and it is how many published models were obtained.
+The models here were not treated in this way: no control was changed between 10 and
+100\,$\Ms$, and the winds are weak.
+
+The weakness of POR is its cost: it is slower than SAR, by about 5\% on average and
+by up to 30\% at 60--70\,$\Ms$, and at 90--100\,$\Ms$ it needs more retries. Its
+envelopes are also more extended than those of SAR, by up to 18\% in radius, and
+which of the two is closer to a real star cannot be decided by 1D models.
+
+\subsection{The strength of the opacity reduction}\label{sec:strength}
+
+The reduction applied by POR on the main sequence, about 2\% at the iron opacity
+peak with $\Gamma$ left at 1.01--1.07, agrees with what radiation-hydrodynamic
+simulations of this layer find. In the simulation of \citet{jiang15} with inefficient
+convection, the radiative acceleration averaged over volume is about 10\% above
+gravity and the density-weighted one about 6\% above it. The porosity thus lowers the
+effective radiative force by about 4\%, and the layer remains slightly
+super-Eddington with a modest density inversion, as in our models. Simulations with
+magnetic fields \citep{jiang17} and global simulations of cooler, more extended
+envelopes \citep{jiang18,schultz20} find larger reductions, of tens of per cent and
+more.
+\authnote{The few-per-cent agreement holds for \citet{jiang15}. \citet{jiang17} quote
+a ratio of 1.4 between the two accelerations at the iron peak, and
+\citet{schultz20} a reduction of the radiative pressure gradient by more than 80\%
+near the surface. If you know other quantitative results close to POR's values, add
+them here.}
+
+\subsection{Limitations and outlook}\label{sec:outlook}
+
+POR is deliberately minimal. Its two constants were chosen by experiment and are not
+calibrated; the threshold in particular should be set from simulations. The winds
+used here are basic and weak, with the consequence that the models above 50\,$\Ms$
+end as red supergiants above the Humphreys--Davidson limit \citep{hd79}; the late
+evolution of these models is a test of the scheme, not a prediction. The treatment
+does not include the turbulent pressure found in the simulations
+\citep{schultz23,jiang23}.
+
+The main missing ingredient is the wind. The layers in which POR acts, in which the
+inversions and the inflation occur, are those that launch super-Eddington winds
+\citep{shaviv01b,owocki04}. Coupling the mass-loss rate to the same local $\Gamma$
+that controls POR is the natural next step. We expect it to change the inflated
+envelopes drastically, and with them the evolution of the most massive stars,
+including the 300\,$\Ms$ model of Section~\ref{sec:vms}.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Summary and conclusions}\label{sec:conclusions}
+
+We have introduced POR, a porosity-motivated reduction of the opacity in zones whose
+local Eddington ratio exceeds $\Gamma_0$, implemented in MESA as a single routine. Our main
+results are the following.
+
+1. With one basic configuration and no tuning, POR evolves stars of 10--100\,$\Ms$
+from the pre-main sequence to the onset of silicon-$\alpha$ burning.
+
+2. POR is physically motivated, gives evolution very similar to SAR where SAR
+integrates, and is more stable: it completes 18 of 20 runs against 13 of 20, SAR
+failing from 70\,$\Ms$ upward. It is typically 5\% slower. At 30\,$\Ms$ POR and SAR
+both reproduce the unmodified evolution, and MLT++ does not.
+
+3. The opacity reduction is a few per cent, in agreement with simulations of the
+iron-peak layer, and POR models contain layers with $\Gamma>1$, which SAR models of
+40\,$\Ms$ and above never do.
+
+4. A 300\,$\Ms$ star evolves almost homogeneously and becomes a hydrogen-rich
+Wolf--Rayet star while still burning hydrogen in its core, in resemblance to the
+models of \citet{sabhahit22}.
+
+5. The high-mass models retain density inversions and inflated envelopes, which
+coincide with the layers where POR acts and with the iron and helium ionization
+zones. These are the layers that drive super-Eddington winds, whose implementation
+is the next step.
+
+\section*{Data and Code Availability}
+The POR routine and the input files are available at
+\url{https://github.com/ofekzaza/mesa-opacity-version-2026}.
+\authnote{Revision; archive of the model output.}
+
+\begin{acknowledgments}
+\authnote{Acknowledgments.}
+\end{acknowledgments}
+
+\software{MESA r26.4.1 \citep{paxton13,jermyn23}}
+
+\appendix
+\section{Derivation of the Eddington Factor (\texorpdfstring{$\Gamma = L/L_{\mathrm{edd}}$}{Gamma = L/Ledd})}\label{app:gamma}
+
+In the diffusion approximation:
+\begin{equation*}
+    \frac{dP_{\mathrm{rad}}}{dr} = -\frac{\kappa \rho}{c} F \implies \frac{1}{\rho} \frac{dP_{\mathrm{rad}}}{dr} = -\frac{\kappa F}{c} \equiv -\overbrace{g_{\mathrm{rad}}}^{\text{Force per unit mass}}
+\end{equation*}
+
+The hydrostatic equation:
+\begin{equation*}
+    \frac{dP}{dr} = -\rho g \implies \frac{1}{\rho} \frac{dP}{dr} = -g
+\end{equation*}
+
+If we look at the ratio, we get:
+\begin{equation*}
+    \frac{dP_{\mathrm{rad}}/dr}{dP/dr} = \frac{g_{\mathrm{rad}}}{g} \equiv \Gamma_{\mathrm{edd}}
+\end{equation*}
+
+On the other hand,
+\begin{equation*}
+    \frac{dP_{\mathrm{rad}}/dr}{dP/dr} = \frac{dP_{\mathrm{rad}}}{dP} = \frac{dP_{\mathrm{rad}}}{dT} \frac{dT}{dP} = \frac{T}{P} \frac{dP_{\mathrm{rad}}}{dT} \cdot \frac{P}{T} \frac{dT}{dP}
+\end{equation*}
+
+Since $P_{\mathrm{rad}} = \frac{aT^4}{3}$ (thermodynamics of radiation gas), we have:
+\begin{equation*}
+    \Gamma_{\mathrm{edd}} = \frac{T}{P} \frac{4aT^3}{3} \overbrace{\frac{d \ln T}{d \ln P}}^{\equiv \nabla_{\mathrm{exp}}} = \frac{4aT^4}{3P} \nabla_{\mathrm{exp}} = \frac{dP_{\mathrm{rad}}/dr}{dP/dr}
+\end{equation*}
+
+Here $F$ is the radiative flux, so that the luminosity in $\Gamma=L/L_{\rm edd}$ is
+the radiative luminosity, and $\nabla_{\rm exp}$ is the temperature gradient of the
+model, written $\nabla$ in Equation~(\ref{eq:gamma}).
+
+\section{The POR routine}\label{app:code}
+
+The core of the \texttt{other\_opacity\_factor} routine, as used for the models of
+this paper (\texttt{alpha = 0.1}, \texttt{threshold = 0.80}, \texttt{a = 7.5646d-15}):
+{\footnotesize
+\begin{verbatim}
+extra_opacity_factor_memory_target = 1
+do i = 1, s%nz
+   opacity_target = 1
+   if (s% opacity(i) > 0.0d0) then
+      ratio = abs(s% gradT(i)) * 4.0d0 * (s % T(i) ** 4) * a &
+              / (3 * s% Peos(i) * extra_opacity_factor_memory_target(i)) ;
+      if (ratio > threshold) then
+         opacity_target = 1 / (1 + ratio - threshold)
+      end if
+   end if
+   extra_opacity_factor_memory_target(i) = &
+      extra_opacity_factor_memory_target(i) * (1 - alpha) + alpha * opacity_target
+   s% extra_opacity_factor(i) = extra_opacity_factor_memory_target(i)
+end do
+\end{verbatim}
+}
+\authnote{Line breaks added. The first line is the reset discussed in
+Section~\ref{sec:impl}. The 300\,$\Ms$ run used the version before 2026 October 26,
+without \texttt{abs()}.}
+
+\input{references}
+\end{document}
