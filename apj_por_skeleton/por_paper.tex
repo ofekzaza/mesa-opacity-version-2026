@@ -61,7 +61,7 @@ winds that will arise.
 % much more stable than standard transport and MLT++'' is kept, but it rests on your
 % earlier runs; the grid of this paper has those two treatments only at 30\,$\Ms$,
 % where nothing fails.}
-% \end{abstract}
+\end{abstract}
 \keywords{stars: evolution --- stars: massive --- stars: interiors --- stars: mass loss --- methods: numerical: Eddington Luminosity --- opacity}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -228,7 +228,8 @@ time-dependent convection (TDC), and the hot ``Dutch'' wind
 \citep{glebbeek09,vink01,nugis00} scaled by 2/3, with no cool wind. The winds are
 deliberately basic and weak. They serve only to have mass loss in the models, and
 they leave the stars with massive hydrogen-rich envelopes, which is the demanding
-case for the envelope treatment. The models of 10--30\,$\Ms$ have additional configuration because of their low mass in order to reach si-$\alpha$ ignition \ref{tab:config}.
+case for the envelope treatment. The models of 10--30\,$\Ms$ need some additional configuration, because of their
+lower mass, to reach silicon-$\alpha$ ignition (Table~\ref{tab:config}).
 Everything else is the MESA default, except timestepping controls.
 
 The grid consists of POR and SAR models of $10,20,\ldots,100\,\Ms$, each evolved
@@ -246,10 +247,10 @@ ignition are short and need additional, more accurate numerical settings, which 
 took from the MESA test suite for this run only.
 
 \begin{deluxetable*}{lll}
-\tablecaption{Model configuration. All none MESA r26.4.1 configuration defaults.\label{tab:config}}
+\tablecaption{Model configuration: the settings that differ from the MESA r26.4.1 defaults\label{tab:config}}
 \tablehead{\colhead{Setting} & \colhead{MESA control and value} & \colhead{Applies to}}
 \startdata
-Composition & \texttt{Metalicity 2\%} & all\\
+Composition & \texttt{Metallicity 2\%} & all\\
 Convection & \texttt{MLT option 'TDC'} & all\\
 Wind & Dutch hot wind scheme with scaling factor of two thirds, with no cool wind & all\\
 Network & \texttt{approx21\_cr60\_plus\_co56.net} & 10--30\,$\Ms$\\
@@ -316,25 +317,47 @@ Figure~\ref{fig:thirty} shows the four 30\,$\Ms$ models, the analogue of Figure~
 \citet{jermyn23}. The POR, SAR and Default tracks coincide. The three models leave
 the main sequence at 5.10\,Myr, have the same luminosity in the Hertzsprung gap, and
 end as red supergiants of 28.85\,$\Ms$ with $\log L/\Ls=5.41$ and helium cores of
-9.66--9.67\,$\Ms$. POR therefore does not alter a star that does not need it. The
-MLT++ model departs from the other three: its main sequence is 1\% longer, it is
-0.04\,dex more luminous in the Hertzsprung gap, and it ends with a 5\% more massive
-helium core (10.13\,$\Ms$), 200--300\,K hotter than the others. The models
-started from the ZAMS show the same differences. POR and SAR thus give the more
-reasonable result at this mass, in the sense that they preserve the unmodified
-evolution where it can be computed.
-\authnote{``MLT++ behaves erratically'' is not what these four runs show: the MLT++
-track is offset but smooth, and all four runs finish with zero retries in about 7500
-steps. The numerical variations of MLT++ are reported by \citet{jermyn23} for the
-blueward evolution after the red-supergiant phase, which our models, having no cool
-wind, never enter. Either cite them for it or show a run of yours that does it.}
+9.66--9.67\,$\Ms$. POR therefore does not alter a star that does not need it.
+
+The MLT++ model is a different star. Its main sequence is 1\% longer, and its helium
+core at the end of the main sequence is 6\% more massive (8.8 against 8.3\,$\Ms$). It
+is more luminous than the other three by 0.04\,dex in the Hertzsprung gap and by
+0.02--0.05\,dex throughout core helium burning. On the red supergiant branch it also
+follows a different path: at the start of core helium burning it makes an excursion
+to higher temperature, to about 4000\,K, where the other three stay below 3720\,K,
+and it ends 200--300\,K hotter than they do, with a 5\% more massive helium core
+(10.13\,$\Ms$). The models started from the ZAMS show the same differences.
+
+The cause is that MLT++ is not local. In MESA its strength is a single number for the
+whole star, set by the extreme values of the gas-pressure fraction and of the
+Eddington ratio in the model, and the reduction is applied in every zone whose
+superadiabaticity exceeds a threshold \citep[][$10^{-4}$ in the version used
+here]{paxton13}. In the 30\,$\Ms$ model the
+envelope switches it on, and it then acts also on the semiconvective layers above the
+convective core, at $\log T\simeq7.2$--7.4, where it removes 70--90\% of the excess
+of the temperature gradient over the adiabatic one. The convective core is larger as
+a result, by 4\% at $\Xc=0.3$ and by 7\% at $\Xc=0.1$. POR and SAR act only where
+the local Eddington ratio is high, and in these layers their temperature gradient is
+that of the Default model. POR and SAR thus give the more reasonable result at this
+mass, in the sense that they preserve the unmodified evolution where it can be
+computed.
+\authnote{Your description of this figure, checked against the output. The offset in
+luminosity is 0.02--0.05\,dex, not 0.1. The turn of the MLT++ track in the
+red-supergiant corner is at the start of core helium burning (central helium 0.97),
+0.41\,Myr before the end, not at the end of life; the diagram hides the time. And the
+MLT++ runs are numerically clean: no retries, and the same number of steps as the
+others. The figure therefore shows that MLT++ changes the star, as written above; it
+does not show that MLT++ is unstable. For that, cite \citet{jermyn23}, who report
+numerical variations of MLT++ in the blueward evolution that our models never enter,
+or add runs at higher mass.}
 
 \begin{figure*}[t!]
 \centering\includegraphics[width=0.55\textwidth]{\plots/plot30m_pre_ms/mass_30_hr_diagram_comparison.png}
 \caption{Hertzsprung--Russell tracks of the 30\,$\Ms$ models with POR, SAR, MLT++ and
 Default, from the PMS to the onset of silicon-$\alpha$ burning (circles). POR, SAR and
-Default are indistinguishable; MLT++ is more luminous after the main sequence and
-ends hotter. Source: \src{plot30m_pre_ms/mass_30_hr_diagram_comparison.png}.\label{fig:thirty}}
+Default are indistinguishable. MLT++ is more luminous after the main sequence, turns
+to higher temperature near the top of the red supergiant branch at the start of core
+helium burning, and ends hotter. Source: \src{plot30m_pre_ms/mass_30_hr_diagram_comparison.png}.\label{fig:thirty}}
 \end{figure*}
 
 \subsection{POR compared with SAR}\label{sec:sar}
@@ -359,12 +382,30 @@ year before the stop; SAR carries the stars through hydrogen and helium burning 
 most of carbon burning. Neither scheme received any help from tuning, and both ran
 with the same weak winds: POR does not rely on strong mass loss to remove the
 difficult envelope.
-\authnote{Two facts to include or answer. POR needs more retries than SAR at the top
-of the grid (905--3359 at 90--100\,$\Ms$ against 234--947). And the statements that
-Default fails above about 40\,$\Ms$ and that MLT++ needs much stronger winds come
-from your earlier runs; add them to the grid (Default and MLT++ at, say, 50 and
-80\,$\Ms$ with this configuration) so that the abstract's sentence has data behind
-it.}
+
+Both schemes need retries at 90 and 100\,$\Ms$, and in the same two phases: the end
+of the main sequence ($\Xc<0.05$), when the star expands from $\log\Teff\simeq4.2$
+to 3.9, and the crossing to the red supergiant branch with the first part of core
+helium burning (central helium above 0.8).
+POR has more retries in total, 905--3359 against 234--947. Most of this difference
+comes from the number of steps. POR passes through these two phases with timesteps
+typically two to four times shorter than those of SAR (at 100\,$\Ms$, 23 against 52\,yr in
+the first and 8 against 28\,yr in the second), while the fraction of
+steps that are retried is of the same order in the two schemes (at 100\,$\Ms$, 43\%
+against 33\% and 10\% against 15\%; at 90\,$\Ms$, 36\% against 9\% and 7\% against
+9\%). The failures listed above are not related to these retries: they occur at the
+very end of the runs.
+\authnote{This is your point that POR works on shorter timesteps, and the output
+agrees with it. The second half, that a configuration with a shorter timestep from
+the start would avoid the retries, is not tested; one 100\,$\Ms$ POR run with a
+tighter timestep control would show it. Separately: the statements that Default
+fails above about 40\,$\Ms$ and that MLT++ needs much stronger winds have no run
+behind them in the archive. Add Default and MLT++ models at, say, 40, 60, 80 and
+100\,$\Ms$ with this configuration, so that the abstract's sentence has data behind
+it. Output of your 80\,$\Ms$ runs of 2026 May, without winds, survives in the git
+history (commit \texttt{c1486d7}): there Default ends with a collapse of the timestep
+at the end of the main sequence, from both starts, and the MLT++ history stops after
+1200\,yr on the PMS. Details in \src{NOTES.md}.}
 
 \emph{Cost.} POR is slower. For the 13 pairs in which both schemes reach the same
 stop the wall-clock time of POR is larger by 5\% on average (median 4\%). The
@@ -621,7 +662,8 @@ The results give four arguments for POR. It is physically motivated: it implemen
 in the simplest possible form, an effect that is expected from theory and seen in
 simulations, whereas MLT++ and SAR are numerical devices. It reproduces the evolution
 obtained with SAR wherever SAR integrates, and the unmodified evolution where no
-treatment is needed. It is more stable: with one basic configuration and weak winds
+treatment is needed. MLT++ does not: its single switch for the whole star also
+changes the layers above the convective core. It is more stable: with one basic configuration and weak winds
 it takes stars up to 100\,$\Ms$ from the PMS to the onset of silicon-$\alpha$
 burning, where SAR begins to fail at 70\,$\Ms$. And it allows what the physics
 requires, layers whose radiative luminosity exceeds the Eddington luminosity, which
@@ -631,10 +673,20 @@ We stress the role of the configuration in the stability comparison. Getting a s
 massive star through a difficult phase by adjusting controls or by raising the
 mass-loss rate is always possible, and it is how many published models were obtained.
 The models here were not treated in this way: no control was changed between 10 and
-100\,$\Ms$, and the winds are weak.
+100\,$\Ms$, and the winds are weak. A treatment of the near-Eddington layers that
+completes a model only when the mass-loss rate is raised is helped by the removal of
+the very layers it is meant to treat; the meaningful test is a model that keeps its
+envelope.
+\authnote{Your point that the need of MLT++ for strong winds says more about MLT++
+than about the winds belongs here, once a run shows it: MLT++ at high mass with
+these winds. The only MLT++ runs in the archive, at 30\,$\Ms$, complete with the
+weak winds.}
 
-The weakness of POR is its cost: it is slower than SAR, by about 5\% on average and
-by up to 30\% at 60--70\,$\Ms$, and at 90--100\,$\Ms$ it needs more retries. Its
+The weakness of POR is its cost. It takes shorter timesteps than SAR, most of all in
+the expansion phases at the end of the main sequence and after it, and is therefore
+slower, by about 5\% on average and by up to 30\%
+at 60--70\,$\Ms$; at 90--100\,$\Ms$ the shorter steps also bring a larger number of
+retries. Its
 envelopes are also more extended than those of SAR, by up to 18\% in radius, and
 which of the two is closer to a real star cannot be decided by 1D models.
 
@@ -686,7 +738,8 @@ from the pre-main sequence to the onset of silicon-$\alpha$ burning.
 2. POR is physically motivated, gives evolution very similar to SAR where SAR
 integrates, and is more stable: it completes 18 of 20 runs against 13 of 20, SAR
 failing from 70\,$\Ms$ upward. It is typically 5\% slower. At 30\,$\Ms$ POR and SAR
-both reproduce the unmodified evolution, and MLT++ does not.
+both reproduce the unmodified evolution. MLT++ does not, because it also acts above
+the convective core.
 
 3. The opacity reduction is a few per cent, in agreement with simulations of the
 iron-peak layer, and POR models contain layers with $\Gamma>1$, which SAR models of
