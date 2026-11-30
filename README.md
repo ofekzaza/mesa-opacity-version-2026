@@ -47,6 +47,8 @@ Masses range from 10 to 100 solar masses, with both pre-main-sequence and post-m
 
 Run `sh run.sh`. This takes about a week, plus another week for the 300 solar mass `ours` reduction run.
 
+To run only the 40-100 solar mass `normal` and `mlt++` folders (pre and post main sequence), run `sh run-rest.sh`.
+
 To run a single model, use:
 
 ```sh
@@ -60,6 +62,16 @@ Run logs are written to `run_log.txt`; read it to check the state of a run. Each
 If a run fails for a reason that is not a MESA failure, the watchdog restarts it automatically using the `re` command, resuming from the last saved photo.
 
 Usage: `watchdog.sh [--re] [run_dir] [idle_minutes]`. Pass `--re` to always start with `./re` (resume from the last photo) and never `./rn`, e.g. `../watchdog.sh --re`.
+
+### HDF5 logs
+
+Every run folder writes its history and profiles as HDF5 instead of MESA's ASCII: `LOGS/history.h5`, `LOGS/profile<N>.h5` and `profile_final.h5`. `LOGS/profiles.index` stays ASCII, as in MESA. This is done by `src/hdf5_logs.f90` (called from `run_star_extras.f90`, built via `make/makefile`); MESA itself is not modified.
+
+The values come from MESA's own history/profile routines, and the rows/profiles written are exactly the ones MESA would write in ASCII, including restarts from photos (which append, as MESA does). Each file holds `data` (float64, rows x columns), `column_names`, `column_is_int`, and the MESA header items as root attributes, e.g. in python `h5py.File('LOGS/history.h5')['data'][:, j]`.
+
+The mode is set in `inlist_project` with `x_character_ctrl(1)`: `'hdf5'` (default), `'hdf5+ascii'` (both, for validation) or `'ascii'` (stock MESA).
+
+`10m-bintest` is the validation folder (a short `10m-ours_reduction` run in `'hdf5+ascii'` mode): `./mk && ./rn && ./check` compares every HDF5 file with its ASCII twin, value by value.
 
 # Creating graphs
 

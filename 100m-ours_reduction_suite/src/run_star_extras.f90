@@ -27,6 +27,7 @@
       use const_def
       use math_lib
       use chem_def
+      use hdf5_logs
       use const_def, only: avo, kerg, pi, amu, clight, crad, Rsun, Lsun, Msun, &
          secday, secyer, ln10, mev_amu, ev2erg, one_third, two_thirds, four_thirds_pi, &
          no_mixing, convective_mixing, semiconvective_mixing
@@ -137,6 +138,7 @@
             ierr = 0
             call star_ptr(id, s, ierr)
             if (ierr /= 0) return
+            call hdf5_logs_startup(id, restart, ierr)
          end subroutine extras_startup
 
 
@@ -349,6 +351,9 @@
             ! to update the star log,
                ! s% need_to_update_history_now = .true.
 
+            ! HDF5 history/profiles (src/hdf5_logs.f90), keep this last
+            if (extras_finish_step == keep_going) extras_finish_step = hdf5_logs_finish_step(id)
+
             ! see extras_check_model for information about custom termination codes
             ! by default, indicate where (in the code) MESA terminated
             if (extras_finish_step == terminate) s% termination_code = t_extras_finish_step
@@ -362,6 +367,7 @@
             ierr = 0
             call star_ptr(id, s, ierr)
             if (ierr /= 0) return
+            call hdf5_logs_after_evolve(id, ierr)
          end subroutine extras_after_evolve
 
 

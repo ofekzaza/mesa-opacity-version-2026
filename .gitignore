@@ -21,3 +21,6 @@ archive.zip
 tmp/
 *.zip
 **/profile_final.data
+binary_logs/
+**/profile_final.h5
+10m-bintest/tools/compare_logs

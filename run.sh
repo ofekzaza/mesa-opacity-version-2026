@@ -60,6 +60,34 @@ DIRS=(
     30m-supereduction_a=2_reduction_default
     30m-supereduction_a=2_reduction_post_default
     20m-ours_reduction_suite
+    40m-normal_reduction
+    40m-normal_reduction_post
+    40m-mlt++_reduction
+    40m-mlt++_reduction_post
+    50m-normal_reduction
+    50m-normal_reduction_post
+    50m-mlt++_reduction
+    50m-mlt++_reduction_post
+    60m-normal_reduction
+    60m-normal_reduction_post
+    60m-mlt++_reduction
+    60m-mlt++_reduction_post
+    70m-normal_reduction
+    70m-normal_reduction_post
+    70m-mlt++_reduction
+    70m-mlt++_reduction_post
+    80m-normal_reduction
+    80m-normal_reduction_post
+    80m-mlt++_reduction
+    80m-mlt++_reduction_post
+    90m-normal_reduction
+    90m-normal_reduction_post
+    90m-mlt++_reduction
+    90m-mlt++_reduction_post
+    100m-normal_reduction
+    100m-normal_reduction_post
+    100m-mlt++_reduction
+    100m-mlt++_reduction_post
 )
 
 for dir in "${DIRS[@]}"; do
