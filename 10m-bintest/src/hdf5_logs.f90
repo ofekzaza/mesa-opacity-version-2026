@@ -100,7 +100,7 @@
       logical :: termination_seen = .false.
       logical :: final_history_on = .false., final_profiles_on = .false.
       logical :: profile_when_terminate = .false.
-      character (len=strlen) :: profile_when_terminate_name = ''
+      character (len=1000) :: profile_when_terminate_name = ''
       integer :: job_profile_model_number = -1111
 
       integer :: num_rows_written = 0, num_profiles_written = 0
@@ -686,6 +686,7 @@
             integer :: ierr1
             v = x
             if (is_bad_num(v)) v = 0  ! profile.f90 do_val
+            ierr1 = 0
             call attr_dbl(fid, name, v, ierr1)
             if (ierr == 0) ierr = ierr1
          end subroutine val
@@ -955,7 +956,7 @@
       ! 'history.data' -> 'history.h5', 'profile_final.data' -> 'profile_final.h5'
       function h5_name(name) result(out)
          character (len=*), intent(in) :: name
-         character (len=strlen) :: out
+         character (len=len_trim(name)+3) :: out
          integer :: n
          n = len_trim(name)
          if (n > 5) then
