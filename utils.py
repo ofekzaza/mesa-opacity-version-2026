@@ -1,6 +1,29 @@
 import matplotlib as mpl
 import plotstyle
 
+# MESA phase_of_evolution codes -> (short label, colour, marker, alpha, size).
+# Codes 1-13 per star_data/public/star_data_def.inc (MESA 26.4.1):
+#   1 starting, 2 Pre-MS, 3 ZAMS, 4 IAMS, 5 TAMS, 6 He burn,
+#   7 ZACHeB, 8 TACHeB, 9 TP-AGB, 10 C, 11 Ne, 12 O, 13 Si, 14 WDCS.
+# Colours ramp from bright pink (MS) down to dark red (Si); opacity grows
+# with evolutionary stage (early phases translucent, late phases solid).
+PHASE_INFO = {
+    1: ("Start", "#7F7F7F", "o", 0.55, 5.3),
+    2: ("Pre-MS", "#E8A0A0", "8", 0.60, 5.3),
+    3: ("MS", "#F0729C", "s", 0.65, 5.3),
+    4: ("IAMS", "#E96D94", "^", 0.68, 5.3),
+    5: ("TAMS", "#E65A82", "v", 0.70, 5.3),
+    6: ("He", "#DA4E72", "D", 0.72, 5.3),
+    7: ("He (Z)", "#D24362", "P", 0.76, 5.3),
+    8: ("He (T)", "#C73454", "X", 0.80, 5.3),
+    9: ("TP-AGB", "#B72B4A", "h", 0.85, 5.3),
+    10: ("C", "#A8213E", "P", 0.88, 5.3),
+    11: ("Ne", "#981A37", "X", 0.92, 5.3),
+    12: ("O", "#881432", "*", 0.96, 5.3),
+    13: ("Si", "#7F0000", "o", 1.0, 4.0),
+    14: ("WDCS", "#9E9E9E", "s", 1.0, 5.3),
+}
+
 # Legend acronyms used across the figures:
 #   POR = porosity reduction (the "ours" model)
 #   SAR = superadiabatic reduction (parameter a written lowercase: a = 2, 5)

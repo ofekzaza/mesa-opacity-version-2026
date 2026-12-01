@@ -114,7 +114,12 @@ def _mass_colour(mass, masses):
 
 
 def load_track(mass: int, suffix: str):
-    """Return (log_Teff, log_L) for one run, or None if it cannot be read."""
+    """Return (log_Teff, log_L, phase-change indices) for one run.
+
+    The phase-change indices mark where ``phase_of_evolution`` changes value
+    (i.e. where a new evolutionary phase begins); None if the column is
+    absent.  Returns None if the run cannot be read.
+    """
     path = f"{mass}m-{suffix}/LOGS/history.data"
     try:
         hist = mr.MesaData(path)
@@ -130,7 +135,15 @@ def load_track(mass: int, suffix: str):
     if teff.size < 2:
         print(f"    HR comparison: no usable history rows in {path}")
         return None
-    return teff, lum
+
+    changes = None
+    new_phases = None
+    if hasattr(hist, "phase_of_evolution"):
+        phase = np.asarray(hist.phase_of_evolution, dtype=float)[good]
+        change_idx = np.where(np.diff(phase) != 0)[0] + 1
+        changes = change_idx
+        new_phases = phase[change_idx].astype(int)
+    return teff, lum, changes, new_phases
 
 
 def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
@@ -140,23 +153,37 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
     suffix = PHASES[phase]
     phase_label = phase.replace("_", "-").replace("ms", "MS")
 
-    fig, ax = plt.subplots(figsize=(7.0, 5.0))
+    fig, ax = plt.subplots(figsize=(8.4, 5.2))
     plotted = 0
+    used_phases: set[int] = set()
+    mass_handles = []
+    plotted_masses = []
     for mass in masses:
         track = load_track(mass, suffix)
         if track is None:
             continue
-        teff, lum = track
+        teff, lum, changes, new_phases = track
         colour = _mass_colour(mass, masses)
-        ax.plot(
+        (track_line,) = ax.plot(
             teff, lum, color=colour, linewidth=1.8, alpha=0.95,
-            label=rf"{mass} $M_\odot$",
         )
-        # Mark the first and last model of each track.
-        ax.plot(teff[0], lum[0], "o", color=colour, markersize=4.5,
-                markeredgecolor="white", markeredgewidth=0.6, zorder=4)
-        ax.plot(teff[-1], lum[-1], "s", color=colour, markersize=4.5,
-                markeredgecolor="white", markeredgewidth=0.6, zorder=4)
+        mass_handles.append(track_line)
+        plotted_masses.append(mass)
+        # Mark where each evolutionary phase begins (column
+        # phase_of_evolution changes value) with a distinct marker per phase.
+        if changes is not None and len(changes):
+            for i, code in zip(changes, new_phases):
+                code = int(code)
+                _label, colour, marker, alpha, size = utils.PHASE_INFO.get(
+                    code, (f"phase {code}", "#333333", "o", 1.0, 5.3)
+                )
+                # Solid marker, no halo ring (a white rim would erase the
+                # line/background around the marker).
+                ax.plot(teff[i], lum[i], marker, color=colour,
+                        markersize=size, markerfacecolor=colour,
+                        markeredgecolor=colour, markeredgewidth=0.8,
+                        alpha=alpha, zorder=5)
+                used_phases.add(code)
         plotted += 1
 
     if plotted == 0:
@@ -185,23 +212,47 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
     # to the right.
     ax.invert_xaxis()
     ax.grid(True, which="major", alpha=0.25, linewidth=0.6)
-    mass_legend = ax.legend(
-        title=r"Mass", loc="best", fontsize=9, title_fontsize=9,
-        framealpha=1.0, ncol=2,
-    )
-    ax.text(
-        0.01, 0.01, "circles: first model    squares: last model",
-        transform=ax.transAxes, fontsize=7.5, color="#555555",
-        ha="left", va="bottom",
-    )
-    fig.tight_layout()
+    # Both legends sit just outside the axes' right edge (adjacent) and are
+    # stacked directly on top of each other with no gap.
+    fig.canvas.draw()
+    ren = fig.canvas.get_renderer()
+    ax_bb = ax.get_window_extent(ren)
+    phase_y = 1.0
+    if used_phases:
+        phase_handles = [
+            plt.Line2D(
+                [], [], marker=style[2], color=style[1],
+                markerfacecolor=style[1], markeredgecolor=style[1],
+                markeredgewidth=0.8, markersize=style[4], alpha=style[3],
+                label=style[0],
+            )
+            for code, style in sorted(utils.PHASE_INFO.items())
+            if code in used_phases
+        ]
+        phase_leg = fig.legend(
+            handles=phase_handles, loc="upper left",
+            bbox_to_anchor=(1.01, phase_y), bbox_transform=ax.transAxes,
+            title="Phase", fontsize=7.5, title_fontsize=8,
+            framealpha=1.0,
+        )
+        phase_y -= (phase_leg.get_window_extent(ren).height + 8) / ax_bb.height
+
+    if mass_handles:
+        fig.legend(
+            handles=mass_handles, loc="upper left",
+            bbox_to_anchor=(1.01, phase_y), bbox_transform=ax.transAxes,
+            labels=[rf"{m} $M_\odot$" for m in plotted_masses],
+            title=r"Mass", fontsize=9, title_fontsize=9,
+            framealpha=1.0,
+        )
+    fig.tight_layout(rect=[0, 0, 0.84, 1])
 
     out_dir = out_dir or f"{utils.PLOTS_ROOT}/hr_mass_comparison"
     os.makedirs(out_dir, exist_ok=True)
     out_path = (
         f"{out_dir}/HR_ours_masses_{min(masses)}-{max(masses)}m_{phase}.png"
     )
-    plotstyle.save_figure(fig, out_path)
+    plotstyle.save_figure(fig, out_path, bbox_inches=None)
     print(f"    Saved: {out_path}")
     return out_path
 
