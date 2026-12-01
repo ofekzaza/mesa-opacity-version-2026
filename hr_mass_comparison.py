@@ -37,7 +37,7 @@ import plotstyle
 plotstyle.apply()
 
 # The masses and model variants to compare.
-DEFAULT_MASSES = [30, 40, 50, 60, 70, 80, 90, 100]
+DEFAULT_MASSES = [40, 50, 60, 70, 80, 90, 100]
 
 # phase label -> run-name suffix
 PHASES = {
@@ -181,10 +181,6 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
 
     ax.set_xlabel(r"$\log\,(T_{\mathrm{eff}}/\mathrm{K})$")
     ax.set_ylabel(r"$\log\,(L/L_\odot)$")
-    ax.set_title(
-        f"HR diagram of our models, {min(masses)}-{max(masses)} "
-        rf"$M_\odot$ ({phase_label})"
-    )
     # HR diagrams conventionally have the effective temperature decreasing
     # to the right.
     ax.invert_xaxis()

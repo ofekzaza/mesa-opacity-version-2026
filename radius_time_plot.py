@@ -101,10 +101,6 @@ def plot_phase(
         ax.set_xscale("log")
     ax.set_xlabel("Star age (yr)")
     ax.set_ylabel(r"$\log\,(R/R_\odot)$")
-    ax.set_title(
-        f"Radius evolution of our models, {min(masses)}-{max(masses)} "
-        rf"$M_\odot$ ({phase_label}, {scale_label})"
-    )
     ax.grid(True, which="both", alpha=0.2, linewidth=0.6)
     ax.legend(
         title=r"Mass", loc="best", fontsize=9, title_fontsize=9,
