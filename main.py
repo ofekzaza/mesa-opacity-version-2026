@@ -117,25 +117,67 @@ folders_for_graphs = {
     ],
 }
 
+import argparse
+
+
+def _parse_args():
+    parser = argparse.ArgumentParser(description="MESA plot pipeline.")
+    parser.add_argument(
+        "--mass", type=int, nargs="+", default=None,
+        help="only render these masses, e.g. --mass 30 60",
+    )
+    parser.add_argument(
+        "--folder", action="append", default=None,
+        help="only render folders whose name contains this substring "
+             "(repeatable), e.g. --folder reduction --folder post",
+    )
+    return parser.parse_args()
+
+
+_ARGS = _parse_args()
+_SELECTED_MASSES = set(_ARGS.mass) if _ARGS.mass else None
+_FOLDER_SUBSTRS = _ARGS.folder
+
+# Apply the CLI filters to the hardcoded plan.
+folders_to_run = {}
+for _mass, _names in folders_for_graphs.items():
+    if _SELECTED_MASSES is not None and _mass not in _SELECTED_MASSES:
+        continue
+    if _FOLDER_SUBSTRS:
+        _names = [
+            n for n in _names
+            if any(s in n for s in _FOLDER_SUBSTRS)
+        ]
+        if not _names:
+            continue
+    folders_to_run[_mass] = _names
+folders_for_graphs = folders_to_run
+
 # ----------------------------------------------------------------------
 # Cross-mass HR comparison for the "ours" models (30-100 M☉): one figure
 # for the pre-MS runs and one for the post-MS runs.
 # ----------------------------------------------------------------------
 print("Cross-mass HR comparison for the our models (30-100 M\u2609)")
-try:
-    hr_mass_comparison.plot_all()
-except Exception as e:
-    print(f"    hr_mass_comparison failed: {e}")
+if _FOLDER_SUBSTRS:
+    print("    (skipping cross-mass comparisons when --folder is used)")
+else:
+    try:
+        hr_mass_comparison.plot_all(masses=sorted(_SELECTED_MASSES)
+                                    if _SELECTED_MASSES else None)
+    except Exception as e:
+        print(f"    hr_mass_comparison failed: {e}")
 
 # ----------------------------------------------------------------------
 # Cross-mass radius-versus-time comparison for the "ours" models
 # (30-100 M☉): one figure for the pre-MS runs and one for the post-MS runs.
 # ----------------------------------------------------------------------
 print("Cross-mass radius-time comparison for the our models (30-100 M\u2609)")
-try:
-    radius_time_plot.plot_all()
-except Exception as e:
-    print(f"    radius_time_plot failed: {e}")
+if not _FOLDER_SUBSTRS:
+    try:
+        radius_time_plot.plot_all(masses=sorted(_SELECTED_MASSES)
+                                  if _SELECTED_MASSES else None)
+    except Exception as e:
+        print(f"    radius_time_plot failed: {e}")
 
 
 
