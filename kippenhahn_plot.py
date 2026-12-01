@@ -139,6 +139,64 @@ CHANNEL_CMAP = ListedColormap([c[2] for c in CHANNELS])
 # net nuclear heating (Julia-style local share threshold).
 CHANNEL_MIN_SHARE = 0.10
 
+# Evolution phases for the top-axis markers, mapped from the dominant channel
+# in the stellar core.  Colors follow the burn-group palette.
+PHASE_OF_CHANNEL = {
+    "pp": "H", "cno": "H",
+    "tri_alpha": "He", "c_alpha": "He", "n_alpha": "He",
+    "c12_c12": "C", "c12_o16": "C",
+    "ne_alpha": "Ne", "o_alpha": "Ne", "na_alpha": "Ne",
+    "pnhe4": "Ne", "photo": "Ne",
+    "o16_o16": "O",
+    "mg_alpha": "Si", "si_alpha": "Si", "s_alpha": "Si",
+    "ar_alpha": "Si", "ca_alpha": "Si", "ti_alpha": "Si",
+    "cr_alpha": "Si", "fe_co_ni": "Si",
+    "ni56_co56": "Si", "co56_fe56": "Si",
+}
+PHASE_ORDER = ["H", "He", "C", "Ne", "O", "Si"]
+PHASE_COLORS = {g[0]: g[2] for g in BURN_GROUPS}
+
+
+def _phase_starts(chan_grid, x, y, core_mass=2.0):
+    """Return [(phase, start_x, color)] for each phase, marking the onset of
+    each stage as the dominant core phase.
+
+    Detection is sequential: scanning earliest→latest, each column's core
+    phase is the most frequent phase among the central cells; a phase start is
+    recorded only when the dominant phase advances to a later stage (brief
+    shell appearances that never take over the core are ignored).
+    """
+    phase_cols = {}
+    for ci, (name, _label, _color) in enumerate(CHANNELS, start=1):
+        ph = PHASE_OF_CHANNEL.get(name)
+        if ph is not None:
+            phase_cols.setdefault(ph, []).append(ci)
+    phase_index = {p: i for i, p in enumerate(PHASE_ORDER)}
+    central = y <= core_mass
+
+    starts = {}
+    last_index = -1
+    for j in range(len(x) - 1, -1, -1):  # earliest -> latest
+        counts = {}
+        for v in chan_grid[central, j]:
+            if int(v) <= 0:
+                continue
+            ph = PHASE_OF_CHANNEL[CHANNELS[int(v) - 1][0]]
+            if ph in phase_index:
+                counts[ph] = counts.get(ph, 0) + 1
+        if not counts:
+            continue
+        core_phase = max(counts, key=lambda p: (counts[p], phase_index[p]))
+        idx = phase_index[core_phase]
+        if idx <= last_index:
+            continue
+        last_index = idx
+        if core_phase not in starts:
+            starts[core_phase] = float(x[j])
+
+    return [(p, starts[p], PHASE_COLORS[p]) for p in PHASE_ORDER
+            if p in starts]
+
 # Channels whose regions are too small/cramped for an internal label.
 LABEL_SUPPRESS = {"si_alpha", "o16_o16", "fe_co_ni", "ne_alpha"}
 
@@ -573,6 +631,28 @@ class KippenhahnCollector:
             if code == -1:
                 hatch = ""
                 face = (0.6, 0.6, 0.6, 0.15)
+            elif code == 2:
+                # Overshoot: hatched pink area (transparent face so the
+                # burning colours stay visible underneath) + dashed pink
+                # border.  A translucent fill would blend with e.g. blue pp
+                # into purple, so hatch instead.
+                cs = ax.contourf(
+                    x, y, mask, levels=[0.5, 1.5], hatches=["\\\\\\"],
+                    colors=[(1.0, 1.0, 1.0, 0.0)], zorder=2,
+                )
+                cs.set_edgecolor("#E377C2")
+                cs.set_linewidth(0.5)
+                ax.contour(
+                    x, y, mask, levels=[0.5],
+                    colors=["#E377C2"], linewidths=0.6, alpha=0.7,
+                    linestyles=[(0, (1, 1))], zorder=2.2,
+                )
+                mix_handles.append(
+                    Patch(facecolor=(1.0, 1.0, 1.0, 0.0),
+                          edgecolor="#E377C2",
+                          hatch="\\\\\\", label=label)
+                )
+                continue
             else:
                 face = (1.0, 1.0, 1.0, 0.0)
             cs = ax.contourf(
@@ -598,9 +678,9 @@ class KippenhahnCollector:
                 dash=(0, (1, 1)),
             )
             inv_handles.append(
-                plt.Line2D([], [], marker=r"$\downarrow$", color="#1F77B4",
-                           linestyle="None", markersize=6,
-                           label="tmp inversion")
+                plt.Line2D([], [], color="#1F77B4", linewidth=1.0,
+                           linestyle=(0, (1, 1)),
+                           label="Temperature inversion")
             )
 
         # Density inversion and porosity reduction can cover the same outer-envelope
@@ -625,8 +705,8 @@ class KippenhahnCollector:
                 dash=(0, (1.5, 1)),
             )
             dens_inv_handles.append(
-                plt.Line2D([], [], marker=r"$\uparrow$", color=dens_inv_colour,
-                           linestyle="None", markersize=6,
+                plt.Line2D([], [], color=dens_inv_colour, linewidth=1.0,
+                           linestyle=(0, (1.5, 1)),
                            label="Density inversion")
             )
 
@@ -647,12 +727,12 @@ class KippenhahnCollector:
             _draw_split_border(
                 ax, x, y, red_mask,
                 conv_bool | inv_bool | dens_bool | semi_bool,
-                "#2E2E2E", linewidth=0.85, solid_alpha=0.85,
+                "#1F1F1F", linewidth=0.85, solid_alpha=0.85,
                 dash_alpha=0.50, zorder=5,
                 dash=(0, (2, 1.5)),
             )
             red_handles.append(
-                plt.Line2D([], [], color="#2E2E2E", linewidth=0.85,
+                plt.Line2D([], [], color="#1F1F1F", linewidth=0.85,
                            linestyle=(0, (2, 1.5)),
                            label="POR")
             )
@@ -667,7 +747,7 @@ class KippenhahnCollector:
             both = overlap.astype(float)
             ax.contour(
                 x, y, both, levels=[0.2],
-                colors="#2E2E2E", linestyles=[(0, (1, 1))],
+                colors="#1F1F1F", linestyles=[(0, (1, 1))],
                 linewidths=1.0, alpha=0.70, zorder=5.2,
             )
             ax.contour(
@@ -744,8 +824,9 @@ class KippenhahnCollector:
         leg.get_frame().set_edgecolor("#cccccc")
         leg.set_zorder(10)
 
-        # Reserve the right margin for the outside legend.
-        fig.tight_layout(rect=[0, 0, 0.78, 1])
+        # Reserve the right margin for the outside legend, and headroom on
+        # top for the phase-start labels.
+        fig.tight_layout(rect=[0, 0, 0.78, 0.90])
         # Draw the Julia-style textures after the layout is fixed (pixel
         # sizes then match the final geometry).
         if conv_mask is not None:
@@ -753,7 +834,8 @@ class KippenhahnCollector:
         if semi_mask is not None:
             # Fewer, more spaced-out symbols: semiconvection mixes weakly.
             _draw_swirls(ax, semi_mask, x, y, color="#17BECF",
-                         target=120, gap_px=2.0)
+                         radius_px=3.4, gap_px=1.5, target=40,
+                         alpha=0.45)
         if can_contour and red_mask.any():
             _draw_snakes(ax, red_mask > 0.0, x, y)
         if can_contour and inv_mask.any():
@@ -767,13 +849,53 @@ class KippenhahnCollector:
 
         # Channel labels: placement already guarantees the full text box is
         # inside the zone and inside the plot, so just draw centered.
-        label_positions = _label_positions(chan_grid, x, y, present_channels)
+        label_positions = _label_positions(ax, chan_grid, x, y, present_channels)
         for ci, (xm, ym) in label_positions.items():
             ax.text(
                 xm, ym, CHANNELS[ci - 1][1],
                 fontsize=6.5, ha="center", va="center",
                 color="black", zorder=8,
             )
+
+        # Phase-start markers on the upper x axis (twin axis, same log +
+        # reversed scale).  Alignment is verified against the bottom axis
+        # transform so the ticks always match the phase times.
+        phase_starts = _phase_starts(chan_grid, x, y)
+        if phase_starts:
+            st_x = [s[1] for s in phase_starts]
+            st_n = [s[0] for s in phase_starts]
+
+            def make_twin(extra_invert):
+                t = ax.twiny()
+                t.set_autoscale_on(False)
+                t.set_xscale(ax.get_xscale())
+                t.set_xlim(*ax.get_xlim())
+                if extra_invert:
+                    t.invert_xaxis()
+                ok = all(
+                    abs(t.transData.transform((s, 0))[0]
+                        - ax.transData.transform((s, 0))[0]) < 1e-6
+                    for s in st_x
+                )
+                return t, ok
+
+            ax_top = None
+            for extra in (False, True):
+                t, ok = make_twin(extra)
+                if ok:
+                    ax_top = t
+                    break
+            if ax_top is None:
+                ax_top, _ = make_twin(False)
+
+            ax_top.xaxis.set_major_locator(mpl.ticker.FixedLocator(st_x))
+            ax_top.xaxis.set_major_formatter(mpl.ticker.FixedFormatter(st_n))
+            ax_top.xaxis.set_minor_locator(mpl.ticker.NullLocator())
+            for t, s in zip(ax_top.get_xticklabels(), phase_starts):
+                t.set_color(s[2])
+            ax_top.tick_params(axis="x", labelsize=8, length=4,
+                               labeltop=True, top=True)
+            ax_top.set_xlabel("Phase start", fontsize=9)
 
         plotstyle.save_figure(fig, out_path)
         print(f"    Saved: {out_path}")
@@ -867,20 +989,99 @@ def _place_texture(ax, mask, x, y, *, probe_px, gap_px, target, seed, max_attemp
     return np.asarray(accepted)
 
 
-def _draw_swirls(ax, mask, x, y, *, radius_px=1.7, gap_px=1.0,
-                 target=2000, seed=73, color="#404040", alpha=0.60,
-                 linewidth=0.4, zorder=4):
-    """Small spirals scattered inside the convective mask (Julia style)."""
+def _components(mask):
+    """Connected components (8-neighbour) of a boolean grid."""
+    h, w = mask.shape
+    seen = np.zeros_like(mask, dtype=bool)
+    comps = []
+    for si, sj in zip(*np.where(mask & ~seen)):
+        stack = [(si, sj)]
+        comp = []
+        while stack:
+            i, j = stack.pop()
+            if seen[i, j]:
+                continue
+            seen[i, j] = True
+            comp.append((i, j))
+            for di in (-1, 0, 1):
+                for dj in (-1, 0, 1):
+                    ni, nj = i + di, j + dj
+                    if (0 <= ni < h and 0 <= nj < w
+                            and mask[ni, nj] and not seen[ni, nj]):
+                        stack.append((ni, nj))
+        comps.append(comp)
+    return comps
+
+
+def _force_per_component(ax, mask, x, y, radius_px, gap_px, seed=5):
+    """At least one symbol per component where the symbol can fit.
+
+    Returns the accepted anchor pixels as an (N, 2) array."""
+    inv = ax.transData.inverted()
+    ring = np.arange(48) * 2.0 * np.pi / 48.0
+    probe = radius_px
+    accepted = []
+    xs = np.asarray(x)
+    ys = np.asarray(y)
+    for comp in _components(mask):
+        if len(comp) < 4:
+            continue
+        rows = np.array([p[0] for p in comp])
+        cols = np.array([p[1] for p in comp])
+        cx = float(np.mean(xs[cols]))
+        cy = float(np.mean(ys[rows]))
+        # candidates near the component centroid
+        order = sorted(
+            comp,
+            key=lambda ij: (xs[ij[1]] - cx) ** 2 + (ys[ij[0]] - cy) ** 2,
+        )
+        placed = False
+        for i, j in order[:60]:
+            sx, sy = ax.transData.transform((xs[j], ys[i]))
+            dd = inv.transform(np.column_stack(
+                [sx + probe * np.cos(ring), sy + probe * np.sin(ring)]
+            ))
+            ok = True
+            for dx, dy in dd:
+                if not (xs[0] <= dx <= xs[-1] and ys[0] <= dy <= ys[-1]):
+                    ok = False
+                    break
+                ii = int(np.clip(np.searchsorted(ys, dy), 0, len(ys) - 1))
+                jj = int(np.clip(np.searchsorted(xs, dx), 0, len(xs) - 1))
+                if not mask[ii, jj]:
+                    ok = False
+                    break
+            if ok:
+                accepted.append((sx, sy))
+                placed = True
+                break
+    return np.asarray(accepted) if accepted else np.empty((0, 2))
+
+
+def _draw_swirls(ax, mask, x, y, *, radius_px=3.4, gap_px=1.5,
+                 target=660, seed=73, color="#404040", alpha=0.33,
+                 linewidth=0.7, zorder=4):
+    """Small spirals scattered inside the convective mask (Julia style).
+
+    Radius and population are set by the caller; every component large enough
+    to contain a symbol is guaranteed at least one."""
+    forced = _force_per_component(ax, mask, x, y, radius_px, gap_px, seed)
     anchors = _place_texture(ax, mask, x, y, probe_px=radius_px,
                              gap_px=gap_px, target=target, seed=seed,
                              max_attempts=150_000)
-    if len(anchors) == 0:
+    if len(anchors) == 0 and len(forced) == 0:
         return
+    min2 = (2.0 * radius_px + gap_px) ** 2
+    all_anchors = [tuple(a) for a in forced]
+    for a in anchors:
+        if all((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 >= min2
+               for b in all_anchors):
+            all_anchors.append(tuple(a))
     rng = np.random.default_rng(seed)
     inv = ax.transData.inverted()
     theta = np.linspace(0.0, 3.0 * np.pi, 56)
     rr = np.linspace(0.15, 1.0, 56)
-    for px0, py0 in anchors:
+    for px0, py0 in all_anchors:
         phi = rng.uniform(0.0, 2.0 * np.pi)
         xs = px0 + radius_px * rr * np.cos(theta + phi)
         ys = py0 + radius_px * rr * np.sin(theta + phi)
@@ -890,7 +1091,7 @@ def _draw_swirls(ax, mask, x, y, *, radius_px=1.7, gap_px=1.0,
 
 
 def _draw_snakes(ax, mask, x, y, *, height_px=7.3, amplitude_px=1.0,
-                 gap_px=2.0, target=1100, seed=73, color="#2E2E2E",
+                 gap_px=2.0, target=1100, seed=73, color="#1F1F1F",
                  alpha=0.60, linewidth=0.45, zorder=4):
     """Short sinusoidal wavy lines scattered inside the porosity mask."""
     anchors = _place_texture(ax, mask, x, y, probe_px=height_px / 2.0,
@@ -951,7 +1152,7 @@ def _draw_split_border(ax, x, y, mask, overlap, color, *,
                         linestyle="-", zorder=zorder)
 
 
-def _label_positions(chan_grid, x, y, present_channels, min_cells=150):
+def _label_positions(ax, chan_grid, x, y, present_channels, min_cells=150):
     """Return {channel_index: (x, y)} label positions.
 
     Algorithm:
@@ -1001,19 +1202,15 @@ def _label_positions(chan_grid, x, y, present_channels, min_cells=150):
         if not comps:
             continue
         # Among large-enough components, prefer the one with the largest
-        # product of area and time-extension (log10 of max ttl).  This keeps
-        # the main body of a zone (big, spanning far back) over both tiny
-        # far-back patches and final-snapshot strips.
-        candidates = comps
+        # graph-area: spread in log10(ttl) times spread in enclosed mass (the
+        # visually dominant zone on the log-time diagram).
         def score(c):
-            span = np.log10(max(xs[c_j] for _, c_j in c))
-            return len(c) * max(span, 0.0)
+            cols_c = np.array([c_j for _, c_j in c])
+            rows_c = np.array([c_i for c_i, _ in c])
+            logttl = np.log10(xs[cols_c])
+            return (logttl.max() - logttl.min()) * (ys[rows_c].max() - ys[rows_c].min())
 
-        if col_name == "pp":
-            # pp: use the zone with the biggest area (spans several Myr).
-            best = max(candidates, key=len)
-        else:
-            best = max(candidates, key=score)
+        best = max(comps, key=score)
 
         rows = np.array([p[0] for p in best])
         cols = np.array([p[1] for p in best])
@@ -1039,7 +1236,59 @@ def _label_positions(chan_grid, x, y, present_channels, min_cells=150):
         # 4. guard: title must be inside the zone
         if not mask[i, j]:
             continue
-        labels[ci] = (float(xs[j]), float(ys[i]))
+        # 5. make the whole text box stay inside this zone: if it overlaps
+        # other zones, search small recursive offsets (in pixel space) for a
+        # direction where all sampled text points are inside the zone.
+        text = CHANNELS[ci - 1][1]
+        half_w_px = 0.31 * 6.5 * len(text)
+        half_h_px = 0.55 * 6.5
+        sx0, sy0 = ax.transData.transform((float(xs[j]), float(ys[i])))
+
+        def box_fits(px, py):
+            pts_px = [
+                (px, py),
+                (px - half_w_px, py - half_h_px),
+                (px + half_w_px, py - half_h_px),
+                (px - half_w_px, py + half_h_px),
+                (px + half_w_px, py + half_h_px),
+                (px, py - half_h_px),
+                (px, py + half_h_px),
+                (px - half_w_px, py),
+                (px + half_w_px, py),
+            ]
+            for px2, py2 in pts_px:
+                dx, dy = ax.transData.inverted().transform((px2, py2))
+                if not (xs[0] <= dx <= xs[-1] and ys[0] <= dy <= ys[-1]):
+                    return False
+                ii = int(np.clip(np.searchsorted(ys, dy), 0, len(ys) - 1))
+                jj = int(np.clip(np.searchsorted(xs, dx), 0, len(xs) - 1))
+                if not mask[ii, jj]:
+                    return False
+            return True
+
+        if not box_fits(sx0, sy0):
+            best = None
+            best_d = np.inf
+            for radius in range(4, 48, 4):
+                n_ang = 16
+                for k in range(n_ang):
+                    ang = 2.0 * np.pi * k / n_ang
+                    px = sx0 + radius * np.cos(ang)
+                    py = sy0 + radius * np.sin(ang)
+                    if box_fits(px, py):
+                        d = radius
+                        if d < best_d:
+                            best_d = d
+                            best = (px, py)
+                if best is not None:
+                    break
+            if best is not None:
+                dx, dy = ax.transData.inverted().transform(best)
+                labels[ci] = (float(dx), float(dy))
+            else:
+                labels[ci] = (float(xs[j]), float(ys[i]))
+        else:
+            labels[ci] = (float(xs[j]), float(ys[i]))
     return labels
 
 
