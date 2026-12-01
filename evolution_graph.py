@@ -583,14 +583,13 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
                     tau_h,
                     "C1",
                     "--",
-                    r"$\tau_H = \dot H/H$ ($H=\text{center }H_1$)",
+                    r"$\tau_H = \dot H/H$ ($H$: core)",
                 ),
                 (
                     tau_ht,
                     "C2",
                     "-.",
-                    r"$\tau_{Ht} = \dot H_t/H_t$ "
-                    r"($H_t=\text{total }H/M\times100\%$)",
+                    r"$\tau_{Ht} = \dot H_t/H_t$ ($H_t$: total)",
                 ),
             ],
         }
