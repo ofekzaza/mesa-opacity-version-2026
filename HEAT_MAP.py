@@ -223,8 +223,7 @@ def _draw_heatmap(
     max_rhos = np.array([np.max(Y_sorted[k]) for k in range(n_v)])
     plt.plot(x_plot_axis, min_rhos, color="red", linewidth=1.5, linestyle="--", label="Star Boundaries")
     plt.plot(x_plot_axis, max_rhos, color="red", linewidth=1.5, linestyle="--")
-    plotstyle.legend(ax, loc="upper right", frameon=True, framealpha=0.85,
-                     facecolor="white")
+    plotstyle.legend(ax, loc="upper left")
 
     cbar = plt.colorbar(label=cbar_label)
     if normalize:
