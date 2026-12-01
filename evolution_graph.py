@@ -6,6 +6,9 @@ import mesa_h5 as mr
 import numpy as np
 
 import utils
+import plotstyle
+
+plotstyle.apply()
 
 options = """
 model_number
@@ -272,10 +275,15 @@ mix_qtop_40
 def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
     phase_suffix = f"_{phase}" if phase else ""
 
-    plt.figure()
+    plt.figure(figsize=(7.0, 4.4))
 
     base_colors: dict[str, str] = {}
     any_plotted = False
+
+    # If every plotted run shares a trait, drop the redundant suffix word.
+    all_winds = all("_reduction" in n for n in names)
+    all_post = all(n.endswith("_post") for n in names)
+    all_suite = all(n.endswith("_suite") for n in names)
 
     for name in names:
         path = f"{mass}m-{name}/LOGS"
@@ -290,13 +298,18 @@ def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
             x = getattr(history, "star_age")
             y = getattr(history, y_axis)
 
-            kwargs, is_winds, base_name = utils.get_line_kwargs(name, base_colors)
+            kwargs, is_winds, base_name = utils.get_line_kwargs(
+                name, base_colors,
+                drop_winds=all_winds, drop_post=all_post, drop_suite=all_suite,
+            )
             (line,) = plt.plot(x, y, **kwargs)
             color = line.get_color()
             if not is_winds:
                 base_colors[base_name] = color
-            plt.plot(x[-1], y[-1], "o", markersize=6, color=color)
-            plt.plot(x[0], y[0], "o", markersize=6, color=color)
+            plt.plot(x[-1], y[-1], "s", markersize=4.5, color=color,
+                     markeredgecolor="white", markeredgewidth=0.6, zorder=4)
+            plt.plot(x[0], y[0], "o", markersize=4.5, color=color,
+                     mfc="none", markeredgewidth=0.8, zorder=4)
             any_plotted = True
         else:
             prof_files = utils.list_profiles(path)
@@ -330,13 +343,18 @@ def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
             raw.sort(key=lambda x: x[0])
             ages, vals = zip(*raw)
 
-            kwargs, is_winds, base_name = utils.get_line_kwargs(name, base_colors)
+            kwargs, is_winds, base_name = utils.get_line_kwargs(
+                name, base_colors,
+                drop_winds=all_winds, drop_post=all_post, drop_suite=all_suite,
+            )
             (line,) = plt.plot(ages, vals, **kwargs)
             color = line.get_color()
             if not is_winds:
                 base_colors[base_name] = color
-            plt.plot(ages[-1], vals[-1], "o", markersize=6, color=color)
-            plt.plot(ages[0], vals[0], "o", markersize=6, color=color)
+            plt.plot(ages[-1], vals[-1], "s", markersize=4.5, color=color,
+                     markeredgecolor="white", markeredgewidth=0.6, zorder=4)
+            plt.plot(ages[0], vals[0], "o", markersize=4.5, color=color,
+                     mfc="none", markeredgewidth=0.8, zorder=4)
             any_plotted = True
 
     if not any_plotted:
@@ -344,16 +362,17 @@ def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
         print(f"    evolution_graph: nothing to plot for '{y_axis}'")
         return
 
-    plt.xlabel("Star Age (yr)")
+    plt.xlabel(utils.pretty_axis_name("star_age"))
     plt.ylabel(utils.pretty_axis_name(y_axis))
-    plt.grid(True)
-    plt.legend()
+    plotstyle.grid()
+    plotstyle.legend()
     plt.tight_layout()
 
     out_dir = f"{utils.PLOTS_ROOT}/plot{mass}m{phase_suffix}"
     os.makedirs(out_dir, exist_ok=True)
-    plt.savefig(f"{out_dir}/Mass_{mass}_{y_axis}_vs_time.png", dpi=300)
-    plt.close()
+    plotstyle.save_figure(
+        plt.gcf(), f"{out_dir}/Mass_{mass}_{y_axis}_vs_time.png"
+    )
     print(f"    Saved: {out_dir}/Mass_{mass}_{y_axis}_vs_time.png")
 
 
@@ -365,7 +384,7 @@ def plot_percentages(mass: int, names: list[str], phase: str = ""):
     its initial value. The initial mass is written on the plot.
     """
     phase_suffix = f"_{phase}" if phase else ""
-    plt.figure()
+    plt.figure(figsize=(7.0, 4.4))
     any_plotted = False
     mass_initial = None
 
@@ -418,8 +437,8 @@ def plot_percentages(mass: int, names: list[str], phase: str = ""):
     plt.xlabel("Star Age (yr)")
     plt.ylabel("Percentage")
     plt.ylim(0, 105)
-    plt.grid(True)
-    plt.legend(fontsize=9)
+    plotstyle.grid()
+    plotstyle.legend(fontsize=8)
     plt.text(
         0.02, 0.95, f"$M_{{\\rm init}}={mass_initial:.4g}\\,M_\\odot$",
         transform=plt.gca().transAxes, va="top", fontsize=10,
@@ -430,8 +449,7 @@ def plot_percentages(mass: int, names: list[str], phase: str = ""):
     out_dir = f"{utils.PLOTS_ROOT}/plot{mass}m{phase_suffix}"
     os.makedirs(out_dir, exist_ok=True)
     out_path = f"{out_dir}/Mass_{mass}_H_and_mass_percent_vs_time.png"
-    plt.savefig(out_path, dpi=300)
-    plt.close()
+    plotstyle.save_figure(plt.gcf(), out_path)
     print(f"    Saved: {out_path}")
 
 
@@ -446,7 +464,7 @@ def _draw_tau_figure(
     secondary_age=None,
 ):
     """Render one tau plot, optionally annotating model ticks with star age."""
-    plt.figure()
+    plt.figure(figsize=(7.0, 4.4))
     for tau, color, linestyle, label in series:
         plt.plot(
             x, tau, color=color, linestyle=linestyle,
@@ -460,8 +478,8 @@ def _draw_tau_figure(
         ax.invert_xaxis()
     # ax.set_xscale("log") # lets try with no log scale
     ax.set_yscale("symlog", linthresh=1e-15)
-    plt.grid(True, which="both")
-    plt.legend(fontsize=8)
+    plotstyle.grid(which="both")
+    plotstyle.legend(fontsize=8)
 
     if mass_initial is not None and np.isfinite(mass_initial):
         plt.text(
@@ -486,8 +504,7 @@ def _draw_tau_figure(
         )
 
     plt.tight_layout()
-    plt.savefig(out_path, dpi=300)
-    plt.close()
+    plotstyle.save_figure(plt.gcf(), out_path)
     print(f"    Saved: {out_path}")
 
 

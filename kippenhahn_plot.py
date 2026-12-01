@@ -36,6 +36,9 @@ from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.patches import Patch
 
 import utils
+import plotstyle
+
+plotstyle.apply()
 
 # Keep the hatched overlays light so they do not hide the burning colours.
 plt.rcParams["hatch.linewidth"] = 0.7
@@ -410,7 +413,7 @@ class KippenhahnCollector:
         burn_norm = BoundaryNorm(np.arange(0.5, n_burn + 1.5), n_burn)
         burn_plot = np.where(burn_grid >= 1.0, burn_grid, np.nan)
 
-        fig, ax = plt.subplots(figsize=(12, 7))
+        fig, ax = plt.subplots(figsize=(7.0, 4.4))
         # contourf/contour need at least two time columns.
         can_contour = len(x) >= 2
 
@@ -606,8 +609,7 @@ class KippenhahnCollector:
         leg.set_zorder(10)
 
         fig.tight_layout()
-        fig.savefig(out_path, dpi=300)
-        plt.close(fig)
+        plotstyle.save_figure(fig, out_path)
         print(f"    Saved: {out_path}")
 
 

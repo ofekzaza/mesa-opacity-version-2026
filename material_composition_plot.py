@@ -5,6 +5,9 @@ import mesa_h5 as mr
 import numpy as np
 
 import utils
+import plotstyle
+
+plotstyle.apply()
 
 KEY_ISOS = ["h1", "he4", "c12", "n14", "o16", "ne20", "mg24", "si28", "s32", "ar36", "ca40", "fe52", "fe54", "fe56"]
 ISO_LABELS = {
@@ -57,8 +60,9 @@ def _get_valid_isos(prof) -> list[str]:
 def _setup_ax(ax):
     ax.set_ylabel("Mass Fraction")
     ax.set_yscale("symlog", linthresh=0.01)
-    ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=8, loc="best")
+    plotstyle.grid(ax)
+    # Legend sits just outside the right edge of the plot.
+    plotstyle.legend(ax, loc="center left", bbox_to_anchor=(1.02, 0.5))
 
 
 def _finalize_ax(ax):
@@ -132,7 +136,7 @@ def _plot_abundance_vs_logr(prof, mass: int, name: str, phase: str, out_dir: str
     valid_isos = _get_valid_isos(prof)
     if not valid_isos:
         return
-    fig, ax = plt.subplots(figsize=(8, 6))
+    fig, ax = plt.subplots(figsize=(5.0, 3.75))
     x_data = getattr(prof, "logR", None)
     if x_data is not None:
         for iso in valid_isos:
@@ -147,16 +151,16 @@ def _plot_abundance_vs_logr(prof, mass: int, name: str, phase: str, out_dir: str
         _setup_ax(ax)
         _finalize_ax(ax)
     plt.tight_layout()
-    plt.savefig(f"{out_dir}/Mass_{mass}_{name}_abundance_vs_logR.png", dpi=300)
-    plt.close()
-    print(f"Saved: {out_dir}/Mass_{mass}_{name}_abundance_vs_logR.png")
+    out_path = f"{out_dir}/Mass_{mass}_{name}_abundance_vs_logR.png"
+    plotstyle.save_figure(fig, out_path)
+    print(f"Saved: {out_path}")
 
 
 def _plot_abundance_vs_logrho(prof, mass: int, name: str, phase: str, out_dir: str) -> None:
     valid_isos = _get_valid_isos(prof)
     if not valid_isos:
         return
-    fig, ax = plt.subplots(figsize=(8, 6))
+    fig, ax = plt.subplots(figsize=(5.0, 3.75))
     x_data = getattr(prof, "logRho", None)
     if x_data is not None:
         for iso in valid_isos:
@@ -171,9 +175,9 @@ def _plot_abundance_vs_logrho(prof, mass: int, name: str, phase: str, out_dir: s
         _setup_ax(ax)
         _finalize_ax(ax)
     plt.tight_layout()
-    plt.savefig(f"{out_dir}/Mass_{mass}_{name}_abundance_vs_logRho.png", dpi=300)
-    plt.close()
-    print(f"Saved: {out_dir}/Mass_{mass}_{name}_abundance_vs_logRho.png")
+    out_path = f"{out_dir}/Mass_{mass}_{name}_abundance_vs_logRho.png"
+    plotstyle.save_figure(fig, out_path)
+    print(f"Saved: {out_path}")
 
 
 def _plot_abundance_evolution_from_data(
@@ -193,7 +197,7 @@ def _plot_abundance_evolution_from_data(
     for iso in valid_isos:
         iso_avgs[iso] = iso_avgs[iso][sort_idx]
 
-    fig, ax = plt.subplots(figsize=(8, 6))
+    fig, ax = plt.subplots(figsize=(5.0, 3.75))
     for iso in used_isos:
         ax.plot(
             model_numbers,
@@ -217,9 +221,9 @@ def _plot_abundance_evolution_from_data(
         sec_ax.set_xlabel("Star Age (yr)", fontsize=8)
 
     plt.tight_layout()
-    plt.savefig(f"{out_dir}/Mass_{mass}_{name}_abundance_evolution.png", dpi=300)
-    plt.close()
-    print(f"Saved: {out_dir}/Mass_{mass}_{name}_abundance_evolution.png")
+    out_path = f"{out_dir}/Mass_{mass}_{name}_abundance_evolution.png"
+    plotstyle.save_figure(fig, out_path)
+    print(f"Saved: {out_path}")
 
 
 # ---------------------------------------------------------------------------

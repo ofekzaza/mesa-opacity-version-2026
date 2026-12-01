@@ -6,6 +6,9 @@ import mesa_h5 as mr
 import numpy as np
 
 import utils
+import plotstyle
+
+plotstyle.apply()
 
 
 def _convective_mask(prof):
@@ -74,7 +77,7 @@ def plot(
     there instead of being read from disk.  Pass the output of
     load_last_profiles() to share one disk read across many plot() calls.
     """
-    plt.figure()
+    plt.figure(figsize=(7.0, 4.4))
     phase_suffix = f"_{phase}" if phase else ""
     base_colors: dict[str, str] = {}
     conv_plotted = False
@@ -114,8 +117,10 @@ def plot(
         color = line.get_color()
         if not is_winds:
             base_colors[base_name] = color
-        plt.plot(x_data[-1], y_data[-1], "o", markersize=6, color=color)
-        plt.plot(x_data[0], y_data[0], "o", markersize=6, color=color)
+        plt.plot(x_data[-1], y_data[-1], "s", markersize=4.5, color=color,
+                 markeredgecolor="white", markeredgewidth=0.6, zorder=4)
+        plt.plot(x_data[0], y_data[0], "o", markersize=4.5, color=color,
+                 mfc="none", markeredgewidth=0.8, zorder=4)
 
         if _plot_convective_segments(x_data, y_data, _convective_mask(prof), color):
             conv_plotted = True
@@ -129,13 +134,16 @@ def plot(
     if inverse_x:
         plt.gca().invert_xaxis()
 
-    plt.grid(True)
-    plt.legend()
+    plotstyle.grid()
+    plotstyle.legend()
     plt.tight_layout()
 
     os.makedirs(f"{utils.PLOTS_ROOT}/plot{mass}m{phase_suffix}", exist_ok=True)
-    plt.savefig(f"{utils.PLOTS_ROOT}/plot{mass}m{phase_suffix}/Mass_{mass}_{y_axis}_vs_{x_axis}.png", dpi=300)
-    plt.close()
+    out_path = (
+        f"{utils.PLOTS_ROOT}/plot{mass}m{phase_suffix}/"
+        f"Mass_{mass}_{y_axis}_vs_{x_axis}.png"
+    )
+    plotstyle.save_figure(plt.gcf(), out_path)
 
 
 def plot_generic_last_log_plot(

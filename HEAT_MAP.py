@@ -8,6 +8,9 @@ import mesa_h5 as mr
 import numpy as np
 
 import utils
+import plotstyle
+
+plotstyle.apply()
 
 
 class HeatMapCollector:
@@ -184,7 +187,7 @@ def _draw_heatmap(
     Y_sorted = [Y[k] for k in order]
 
     # Plot
-    plt.figure(figsize=(10, 6))
+    plt.figure(figsize=(7.0, 3.9))
     ax = plt.gca()
 
     if value_axis == "extra_opacity_factor":
@@ -220,7 +223,8 @@ def _draw_heatmap(
     max_rhos = np.array([np.max(Y_sorted[k]) for k in range(n_v)])
     plt.plot(x_plot_axis, min_rhos, color="red", linewidth=1.5, linestyle="--", label="Star Boundaries")
     plt.plot(x_plot_axis, max_rhos, color="red", linewidth=1.5, linestyle="--")
-    plt.legend(loc="upper right", framealpha=0.7)
+    plotstyle.legend(ax, loc="upper right", frameon=True, framealpha=0.85,
+                     facecolor="white")
 
     cbar = plt.colorbar(label=cbar_label)
     if normalize:
@@ -251,8 +255,7 @@ def _draw_heatmap(
         f"{utils.PLOTS_ROOT}/plot{mass}m{phase_suffix}/"
         f"HEATMAP_{mass}_{name}_{value_axis}_vs_{y_axis}{file_suffix}.png"
     )
-    plt.savefig(out_path, dpi=300)
-    plt.close()
+    plotstyle.save_figure(plt.gcf(), out_path)
     print(f"    Saved: {out_path}")
 
 

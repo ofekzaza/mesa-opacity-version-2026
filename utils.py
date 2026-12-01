@@ -1,7 +1,12 @@
-OURS_NAME = "Porosity Reduction"
+import plotstyle
+
+# Legend acronyms used across the figures:
+#   POR = porosity reduction (the "ours" model)
+#   SAR = superadiabatic reduction (parameter a written lowercase: a = 2, 5)
+OURS_NAME = "POR"
 
 PLOTS_ROOT = "plotted_results"
-SUPEREDUCTION_NAME = "Super Reduction"
+SUPEREDUCTION_NAME = "SAR"
 
 
 REPLACE_DICT = {
@@ -9,7 +14,6 @@ REPLACE_DICT = {
     "_reduction": "_winds",
     "_": " ",
     "-": " ",
-    "a=": "α=",
     "mlt++": "MLT++",
     "Ledd": r"$L_{edd}$",
     "normal": "default",
@@ -24,6 +28,11 @@ def parse_name_for_plots(name: str) -> str:
         plot_name = plot_name.replace(old, new)
 
     plot_name = plot_name.title()
+    # Restore acronyms that title-casing would mangle (POR, SAR, MLT++).
+    for acronym in (OURS_NAME, SUPEREDUCTION_NAME, "MLT++"):
+        plot_name = plot_name.replace(acronym.title(), acronym)
+    # Keep the model parameter a lowercase (a = 2, 5) after title-casing.
+    plot_name = plot_name.replace("A=", "a=")
     return plot_name
 
 
@@ -152,12 +161,26 @@ def list_profiles(logs_path: str) -> list[str]:
     return prof_files
 
 
+_SUFFIXES = (
+    "_reduction_post_default", "_reduction_post", "_reduction_suite",
+    "_reduction_default", "_reduction", "_post", "_suite", "_default",
+)
+
+
+def _model_key(name: str) -> str:
+    """Folder-name prefix identifying the model variant (e.g. "ours")."""
+    key = name
+    for suffix in _SUFFIXES:
+        key = key.replace(suffix, "")
+    return key
+
+
 def get_line_kwargs(name: str, base_colors: dict, drop_winds: bool = False,
                     drop_post: bool = False, drop_suite: bool = False,
                     force_solid: bool = False) -> tuple[dict, bool, str]:
     plot_name = parse_name_for_plots(name)
     is_winds = "_reduction" in name
-    base_name = name.replace("_reduction", "")
+    base_name = _model_key(name)
 
     if drop_winds:
         plot_name = plot_name.replace(" Winds", "").replace(" winds", "")
@@ -166,12 +189,14 @@ def get_line_kwargs(name: str, base_colors: dict, drop_winds: bool = False,
     if drop_suite:
         plot_name = plot_name.replace(" Suite", "").replace(" suite", "")
 
-    kwargs = {"label": plot_name, "linewidth": 0.8}
+    kwargs = {"label": plot_name, "linewidth": 1.0}
+    color = plotstyle.MODEL_COLORS.get(base_name)
+    if color is None:
+        color = base_colors.get(base_name)
+    if color is not None:
+        kwargs["color"] = color
     if force_solid:
         kwargs["linestyle"] = "-"
-    elif is_winds and base_name in base_colors:
-        kwargs["color"] = base_colors[base_name]
-        kwargs["linestyle"] = "--"
     elif is_winds:
         kwargs["linestyle"] = "--"
     else:
