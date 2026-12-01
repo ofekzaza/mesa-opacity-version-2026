@@ -686,6 +686,7 @@
             integer :: ierr1
             v = x
             if (is_bad_num(v)) v = 0  ! profile.f90 do_val
+            ierr1 = 0
             call attr_dbl(fid, name, v, ierr1)
             if (ierr == 0) ierr = ierr1
          end subroutine val
