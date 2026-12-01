@@ -176,11 +176,12 @@ def _draw_heatmap(
         interp_secondary = secondary[::-1]
         x_label = "Star Time To Live (years)\n(Model Number)"
         file_suffix = "_xstar_age"
+        x_label = "Star time to live\n(Model Number)"
     else:
         order = np.argsort(mn)
         x = mn[order]
         secondary = sa[order]
-        x_label = "Model Number\n(Star Age in years)"
+        x_label = "Model Number"
         file_suffix = ""
 
     DATA = DATA[:, order]
@@ -239,14 +240,26 @@ def _draw_heatmap(
         new_labels = []
         for t in xticks:
             mn_interp = np.interp(t, interp_x, interp_secondary)
-            new_labels.append(f"{t:.2e}\n{int(round(mn_interp))}")
+            new_labels.append(
+                f"{utils.format_star_age(t)}\n{int(round(mn_interp))}"
+            )
     else:
         xticks = [t for t in xticks if x_plot_axis.min() <= t <= x_plot_axis.max()]
-        new_labels = [f"{int(t)}\n{np.interp(t, x_plot_axis, secondary_plot):.2e}" for t in xticks]
+        new_labels = [
+            f"{int(t)}\n"
+            f"{utils.format_star_age(np.interp(t, x_plot_axis, secondary_plot))}"
+            for t in xticks
+        ]
     ax.set_xticks(xticks)
     ax.set_xticklabels(new_labels)
 
     plt.xlabel(x_label)
+
+    if x_axis == "model_number":
+        # Clarify that the lower tick line holds the star age.
+        ax.text(0.5, -0.15, "star age",
+                transform=ax.transAxes, ha="center", va="top",
+                fontsize=7, color="#555555")
 
     plt.ylabel(utils.format_axis_label(y_axis, y_units))
     plt.tight_layout()
