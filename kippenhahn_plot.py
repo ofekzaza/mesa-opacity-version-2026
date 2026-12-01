@@ -33,6 +33,7 @@ matplotlib.use("Agg")  # headless backend: avoids macOS AppKit/XPC listeners
 
 import matplotlib.pyplot as plt
 import numpy as np
+import matplotlib.patheffects as pe
 from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.patches import Patch
 
@@ -103,6 +104,44 @@ REDUCTION_LIMIT = 1.0 - 1e-6
 # step towards a smaller opacity factor is drawn darker.
 REDUCTION_STEP = 0.025
 
+# Per-channel reaction inventory (Julia's 24-channel set): name, display
+# label, and color.  Used for the translucent channel overlay on top of the
+# dominant-group base.
+CHANNELS = [
+    ("pp", "pp", "#267AD1"),
+    ("cno", "CNO", "#0DADE0"),
+    ("tri_alpha", "3α", "#F58C1F"),
+    ("c_alpha", "C+α", "#2EAD52"),
+    ("n_alpha", "N+α", "#00998C"),
+    ("o_alpha", "O+α", "#E03D38"),
+    ("ne_alpha", "Ne+α", "#8C52C7"),
+    ("na_alpha", "Na+α", "#D1479E"),
+    ("mg_alpha", "Mg+α", "#9EA124"),
+    ("si_alpha", "Si+α", "#9E632E"),
+    ("s_alpha", "S+α", "#1F9EBF"),
+    ("ar_alpha", "Ar+α", "#5759CC"),
+    ("ca_alpha", "Ca+α", "#E67A9E"),
+    ("ti_alpha", "Ti+α", "#D1A614"),
+    ("cr_alpha", "Cr+α", "#6BB833"),
+    ("fe_co_ni", "Fe/Co/Ni+α", "#BD2E54"),
+    ("c12_c12", "C+C", "#1F8040"),
+    ("c12_o16", "C+O", "#CC6B1A"),
+    ("o16_o16", "O+O", "#AD2929"),
+    ("pnhe4", "pn→4He", "#666666"),
+    ("photo", "photo", "#8F338C"),
+    ("ni56_co56", "Ni56→Co56", "#3366AD"),
+    ("co56_fe56", "Co56→Fe56", "#7A47B8"),
+    ("other", "other", "#333333"),
+]
+CHANNEL_COLS = [c[0] for c in CHANNELS]
+CHANNEL_CMAP = ListedColormap([c[2] for c in CHANNELS])
+# A channel is drawn where it carries at least this fraction of the cell's
+# net nuclear heating (Julia-style local share threshold).
+CHANNEL_MIN_SHARE = 0.10
+
+# Channels whose regions are too small/cramped for an internal label.
+LABEL_SUPPRESS = {"si_alpha", "o16_o16", "fe_co_ni", "ne_alpha"}
+
 # Density-inversion ("density_inversion") detection.  A zone is marked when logRho
 # increases outwards over a contiguous run by at least this many dex and the
 # run lies in the outer part of the star.  The small numeric threshold rejects
@@ -148,6 +187,8 @@ class KippenhahnCollector:
         self.mix_all: list[np.ndarray] = []
         self.burn_all: list[np.ndarray] = []
         self.inv_all: list[np.ndarray] = []
+        self.eps_all: list[np.ndarray] = []
+        self.chan_all: list[np.ndarray] = []
         # ``None`` means this run has no extra_opacity_factor column.
         # Otherwise each entry is the reduction fraction ``1 - f_kappa`` per
         # zone, with 0 where there is no reduction.
@@ -205,6 +246,15 @@ class KippenhahnCollector:
             0,
         ).astype(np.int8)
 
+        # --- per-channel rates (Julia's 24-channel inventory) --------
+        chans = np.zeros((nz, len(CHANNEL_COLS)))
+        for ci, col in enumerate(CHANNEL_COLS):
+            a = _arr(prof, col)
+            if a is not None:
+                if order is not None:
+                    a = a[order]
+                chans[:, ci] = np.clip(a, 0.0, None)
+
         # --- inversion ------------------------------------------------
         grad_t = _arr(prof, "gradT")
         if grad_t is None:
@@ -245,6 +295,8 @@ class KippenhahnCollector:
         self.mix_all.append(mix)
         self.burn_all.append(burn)
         self.inv_all.append(inversion)
+        self.eps_all.append(eps)
+        self.chan_all.append(chans)
         self.red_all.append(reduction)
         self.dens_inv_all.append(density_inversion)
 
@@ -313,6 +365,21 @@ class KippenhahnCollector:
 
         burn_grid, mix_grid, inv_grid, dens_inv_grid, red_grid = build_grids(y)
 
+        # Per-channel overlay grid: strongest eligible channel per cell
+        # (Julia-style local share threshold), 0 = none.
+        chan_grid = np.zeros((len(y), len(mn)), dtype=int)
+        for j, m in enumerate(mass_all):
+            chans = self.chan_all[order[j]]
+            epsj = self.eps_all[order[j]]
+            elig = chans >= CHANNEL_MIN_SHARE * np.maximum(epsj, 1e-300)[:, None]
+            elig &= chans > 0.0
+            mask = elig.any(axis=1) & (epsj > self.burn_threshold)
+            idx = np.argmax(np.where(elig, chans, 0.0), axis=1) + 1
+            idx[~mask] = 0
+            chan_grid[:, j] = np.nan_to_num(
+                _map_to_grid(m, idx.astype(float), y), nan=0.0
+            ).astype(int)
+
         core_lines = _load_core_lines(mass, name, mn, ymax)
 
         self._render_plot(
@@ -327,6 +394,7 @@ class KippenhahnCollector:
             inv_grid=inv_grid,
             dens_inv_grid=dens_inv_grid,
             red_grid=red_grid,
+            chan_grid=chan_grid,
             surface=surface,
             core_lines=core_lines,
             y_lim=(0.0, ymax),
@@ -347,6 +415,7 @@ class KippenhahnCollector:
         inv_grid,
         dens_inv_grid,
         red_grid,
+        chan_grid,
         surface,
         core_lines,
         y_lim,
@@ -383,6 +452,7 @@ class KippenhahnCollector:
             inv_grid=inv_grid[:, reorder],
             dens_inv_grid=dens_inv_grid[:, reorder],
             red_grid=red_grid[:, reorder],
+            chan_grid=chan_grid[:, reorder],
             surface=surface[reorder],
             core_lines=core_ttl,
             x_label="Star time to live",
@@ -405,6 +475,7 @@ class KippenhahnCollector:
         inv_grid,
         dens_inv_grid,
         red_grid,
+        chan_grid,
         surface,
         core_lines,
         x_label,
@@ -436,9 +507,24 @@ class KippenhahnCollector:
         other_bordered = red_bool | dens_bool | inv_bool | semi_bool
 
         # 1. Burning regions: filled colours.
-        ax.pcolormesh(
-            x, y, burn_plot, cmap=burn_cmap, norm=burn_norm,
-            shading="nearest", zorder=1,
+        # TEMPORARILY DISABLED (see channel overlay below) for clarity.
+        # ax.pcolormesh(
+        #     x, y, burn_plot, cmap=burn_cmap, norm=burn_norm,
+        #     shading="nearest", zorder=1,
+        # )
+
+        # 1b. Per-channel overlay: translucent channel colours on top of the
+        # dominant-group base (Julia-style channel visibility).
+        chan_plot = np.where(chan_grid >= 1, chan_grid, np.nan)
+        if np.any(np.isfinite(chan_plot)):
+            ax.pcolormesh(
+                x, y, chan_plot, cmap=CHANNEL_CMAP,
+                vmin=0.5, vmax=len(CHANNELS) + 0.5,
+                shading="nearest", alpha=0.30, zorder=1.7,
+            )
+        present_channels = sorted(
+            int(v) for v in np.unique(chan_grid[np.isfinite(chan_plot)])
+            if int(v) != 0
         )
 
         # 2. Mixing regions: Julia-style swirl texture for convection
@@ -629,13 +715,17 @@ class KippenhahnCollector:
         ax.set_ylabel(r"Enclosed mass $M_r$ ($M_\odot$)")
         plotstyle.grid(ax, which="major")
 
-        burn_handles = [
-            Patch(facecolor=colour, label=f"{label} burning")
-            for i, (label, _cols, colour) in enumerate(BURN_GROUPS)
-            if np.any(burn_grid == i + 1)
+        # Dominant-group legend handles temporarily disabled with the base
+        # burning layer.
+        burn_handles = []
+        chan_handles = [
+            Patch(facecolor=CHANNELS[i - 1][2], alpha=0.45,
+                  label=CHANNELS[i - 1][1])
+            for i in present_channels
         ]
         all_handles = (
-            burn_handles + inv_handles + dens_inv_handles + red_handles + core_handles
+            burn_handles + chan_handles + inv_handles + dens_inv_handles
+            + red_handles + core_handles
             + [
                 plt.Line2D(
                     [], [], color="red", linewidth=1.5, linestyle="--",
@@ -674,6 +764,17 @@ class KippenhahnCollector:
             _draw_markers(ax, dens_inv_grid, x, y, marker=r"$\uparrow$",
                           color=dens_inv_colour, size_px=2.5,
                           gap_px=1.5, target=800, seed=101, alpha=0.76)
+
+        # Channel labels: placement already guarantees the full text box is
+        # inside the zone and inside the plot, so just draw centered.
+        label_positions = _label_positions(chan_grid, x, y, present_channels)
+        for ci, (xm, ym) in label_positions.items():
+            ax.text(
+                xm, ym, CHANNELS[ci - 1][1],
+                fontsize=6.5, ha="center", va="center",
+                color="black", zorder=8,
+            )
+
         plotstyle.save_figure(fig, out_path)
         print(f"    Saved: {out_path}")
 
@@ -848,6 +949,98 @@ def _draw_split_border(ax, x, y, mask, overlap, color, *,
                 ax.plot(seg[a:b, 0], seg[a:b, 1], color=color,
                         linewidth=linewidth, alpha=solid_alpha,
                         linestyle="-", zorder=zorder)
+
+
+def _label_positions(chan_grid, x, y, present_channels, min_cells=150):
+    """Return {channel_index: (x, y)} label positions.
+
+    Algorithm:
+      1. Compute the desired x with today's method (linear mean over the
+         channel's largest zone).
+      2. At that x (column), take the middle (mean y) of the zone's cells in
+         that column; place the title there.
+      3. If the zone has no cells at that x, do it the other way: desired y
+         from the zone mean, then the middle (mean x) of the zone's cells in
+         that row.
+      4. If neither yields a point inside the zone, skip the title
+         (legend-only).
+    """
+    h, w = chan_grid.shape
+    xs = np.asarray(x)
+    ys = np.asarray(y)
+    labels: dict[int, tuple[float, float]] = {}
+    for ci in present_channels:
+        col_name = CHANNELS[ci - 1][0]
+        if col_name in LABEL_SUPPRESS:
+            continue
+        mask = chan_grid == ci
+
+        # Largest connected component(s): among components large enough for a
+        # label, prefer the one that extends farthest back in time (largest
+        # max ttl) so final-snapshot strips don't steal the title from the
+        # real zone.
+        seen = np.zeros_like(mask, dtype=bool)
+        comps = []
+        for start_i, start_j in zip(*np.where(mask & ~seen)):
+            stack = [(start_i, start_j)]
+            comp = []
+            while stack:
+                i, j = stack.pop()
+                if seen[i, j]:
+                    continue
+                seen[i, j] = True
+                comp.append((i, j))
+                for di in (-1, 0, 1):
+                    for dj in (-1, 0, 1):
+                        ni, nj = i + di, j + dj
+                        if (0 <= ni < h and 0 <= nj < w
+                                and mask[ni, nj] and not seen[ni, nj]):
+                            stack.append((ni, nj))
+            if len(comp) >= min_cells:
+                comps.append(comp)
+        if not comps:
+            continue
+        # Among large-enough components, prefer the one with the largest
+        # product of area and time-extension (log10 of max ttl).  This keeps
+        # the main body of a zone (big, spanning far back) over both tiny
+        # far-back patches and final-snapshot strips.
+        candidates = comps
+        def score(c):
+            span = np.log10(max(xs[c_j] for _, c_j in c))
+            return len(c) * max(span, 0.0)
+
+        if col_name == "pp":
+            # pp: use the zone with the biggest area (spans several Myr).
+            best = max(candidates, key=len)
+        else:
+            best = max(candidates, key=score)
+
+        rows = np.array([p[0] for p in best])
+        cols = np.array([p[1] for p in best])
+
+        # 1. desired x by today's method (linear mean over the zone)
+        x_des = float(np.mean(xs[cols]))
+        j = int(np.clip(np.searchsorted(xs, x_des), 0, len(xs) - 1))
+        col_rows = np.where(mask[:, j])[0]
+        if len(col_rows) > 0:
+            # middle of the zone at this x, snapped to an actual zone cell
+            target = float(np.mean(col_rows))
+            i = int(col_rows[np.argmin(np.abs(col_rows - target))])
+        else:
+            # 3. fallback: desired y first, then middle at that row
+            y_des = float(np.mean(ys[rows]))
+            i = int(np.clip(np.searchsorted(ys, y_des), 0, len(ys) - 1))
+            row_cols = np.where(mask[i, :])[0]
+            if len(row_cols) == 0:
+                continue  # 4. no inside-zone point -> legend only
+            target = float(np.mean(row_cols))
+            j = int(row_cols[np.argmin(np.abs(row_cols - target))])
+
+        # 4. guard: title must be inside the zone
+        if not mask[i, j]:
+            continue
+        labels[ci] = (float(xs[j]), float(ys[i]))
+    return labels
 
 
 def _draw_markers(ax, mask, x, y, *, marker="o", size_px=3.5,
