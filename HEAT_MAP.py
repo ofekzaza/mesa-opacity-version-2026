@@ -222,7 +222,7 @@ def _draw_heatmap(
 
     min_rhos = np.array([np.min(Y_sorted[k]) for k in range(n_v)])
     max_rhos = np.array([np.max(Y_sorted[k]) for k in range(n_v)])
-    plt.plot(x_plot_axis, min_rhos, color="red", linewidth=1.5, linestyle="--", label="Star Boundaries")
+    plt.plot(x_plot_axis, min_rhos, color="red", linewidth=1.5, linestyle="--", label="Stellar surface")
     plt.plot(x_plot_axis, max_rhos, color="red", linewidth=1.5, linestyle="--")
     plotstyle.legend(ax, loc="upper left")
 
