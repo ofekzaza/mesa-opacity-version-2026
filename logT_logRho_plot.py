@@ -281,7 +281,7 @@ def _add_labels(ax, curves):
         else:
             at_rho, at_logT, at_point = None, None, None
             frac = 1.0
-        _label_along(ax, ct, cr, f"{stage} burn", frac=frac,
+        _label_along(ax, ct, cr, stage, frac=frac,
                      color=sr.BURNING_STAGES[stage]["color"],
                      at_rho=at_rho, at_logT=at_logT, at_point=at_point,
                      angle_deg=angle_deg,
@@ -341,7 +341,9 @@ def load_last_profiles(mass: int, names: list[str]) -> "dict[str, mr.MesaData | 
 
 def plot(mass: int, names: list[str], phase: str = "",
          _preloaded: "dict | None" = None):
-    plt.figure(figsize=(7.0, 5.2))
+    # Keep the original figure geometry so the label-placement logic lands
+    # where it always did before the restyle.
+    plt.figure(figsize=(6.4, 4.8))
     phase_suffix = f"_{phase}" if phase else ""
     base_colors: dict[str, str] = {}
 
