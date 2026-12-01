@@ -734,7 +734,7 @@ class KippenhahnCollector:
             red_handles.append(
                 plt.Line2D([], [], color="#1F1F1F", linewidth=0.85,
                            linestyle=(0, (2, 1.5)),
-                           label="POR")
+                           label="POR zone")
             )
 
         # 6. Overlap outline.  Draw the dark porosity border along the shared
