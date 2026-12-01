@@ -102,13 +102,19 @@ def legend(ax=None, *args, **kwargs):
     return ax.legend(*args, **kwargs)
 
 
-def save_figure(fig, out_path, formats=None, close=True, **kwargs):
+def save_figure(fig, out_path, formats=None, close=True, raster_pdf=False,
+                **kwargs):
     """Save at high resolution plus vector copies, tightly trimmed.
 
     ``out_path`` is used as-is for its own extension (typically ``.png``);
     extra formats (default: ``pdf``) are written next to it.  Override with
     the ``PLOT_FORMATS`` environment variable, e.g. ``PLOT_FORMATS=png``
     to skip the vector copies.
+
+    ``raster_pdf=True`` makes the PDF copy embed the 300-dpi PNG instead of
+    re-rendering the figure — use it for figures that anchor text in
+    figure-pixel coordinates (e.g. the logT-logRho physics labels), where a
+    vector re-layout can push letters outside the frame.
     """
     if formats is None:
         formats = tuple(
@@ -119,10 +125,24 @@ def save_figure(fig, out_path, formats=None, close=True, **kwargs):
     kwargs.setdefault("bbox_inches", "tight")
     kwargs.setdefault("pad_inches", 0.05)
     kwargs.setdefault("facecolor", "white")
+    saved_png = None
     for fmt in formats:
         path = str(out_path)
         if not path.lower().endswith("." + fmt):
             path = f"{path}.{fmt}"
+        if fmt == "pdf" and raster_pdf:
+            if saved_png is None or not os.path.exists(saved_png):
+                continue
+            from PIL import Image
+            with Image.open(saved_png) as im:
+                # Flatten to RGB: Pillow's PDF writer renders RGBA alpha as a
+                # dark background.
+                im.convert("RGB").save(
+                    path, "PDF", resolution=kwargs.get("dpi", 300)
+                )
+            continue
         fig.savefig(path, format=fmt, **kwargs)
+        if fmt == "png":
+            saved_png = path
     if close:
         plt.close(fig)

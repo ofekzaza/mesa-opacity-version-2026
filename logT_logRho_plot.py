@@ -288,7 +288,7 @@ def _add_labels(ax, curves):
                      offset_pts=offset_pts, zorder=1.5)
 
     _label_along(ax, t, sr.log_rho_prad_eq_pgas(t), r"$P_{\rm gas}=P_{\rm rad}$",
-                 0.15, BOUNDARY_COLOR, offset_pts=(0, -18))
+                 0.0, BOUNDARY_COLOR, at_logT=5.5, offset_pts=(2, -18))
     left = t <= t_tp
     _label_along(ax, t[left], sr.log_rho_degeneracy(t[left]), "degeneracy",
                  0.08, BOUNDARY_COLOR, offset_pts=(0, 8))
@@ -423,4 +423,9 @@ def plot(mass: int, names: list[str], phase: str = "",
         f"{utils.PLOTS_ROOT}/plot{mass}m{phase_suffix}/"
         f"Mass_{mass}_logT_vs_logRho.png"
     )
-    plotstyle.save_figure(plt.gcf(), out_path)
+    # Standard (non-tight) bbox: the annotation placement in this figure uses
+    # figure-pixel coordinates at 300 dpi, which inflates a tight bbox for
+    # the vector output (graph ends up in a corner of a mostly-white page).
+    # The PDF copy embeds the PNG raster so labels stay exactly in frame.
+    plotstyle.save_figure(plt.gcf(), out_path, bbox_inches=None,
+                          raster_pdf=True)
