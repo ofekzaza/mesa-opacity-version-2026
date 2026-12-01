@@ -27,6 +27,7 @@ readable even where several regions overlap.
 import os
 
 import matplotlib
+import matplotlib as mpl
 
 matplotlib.use("Agg")  # headless backend: avoids macOS AppKit/XPC listeners
 
@@ -361,6 +362,9 @@ class KippenhahnCollector:
         # Log scale cannot show exactly zero; keep the final column visible.
         floor = max(t_end * 1e-6, 1e-30)
         x_ttl = np.maximum(x_ttl, floor)
+        # Adaptive per-tick units for the time-to-live axis (yr / kyr /
+        # Myr / Gyr), consistent with the rest of the suite.
+        ttl_scale, ttl_unit = utils.age_unit(t_end)
         # Reverse to ascending order for contouring, then invert the axis so
         # time still runs left -> right.
         x_asc = x_ttl[::-1]
@@ -381,7 +385,9 @@ class KippenhahnCollector:
             red_grid=red_grid[:, reorder],
             surface=surface[reorder],
             core_lines=core_ttl,
-            x_label="Star Time To Live (years)",
+            x_label="Star time to live",
+            x_scale=ttl_scale,
+            x_unit=ttl_unit,
             log_x=True,
             invert_x=True,
             y_lim=y_lim,
@@ -402,6 +408,8 @@ class KippenhahnCollector:
         surface,
         core_lines,
         x_label,
+        x_scale=1.0,
+        x_unit="yr",
         log_x,
         invert_x,
         y_lim,
@@ -413,9 +421,19 @@ class KippenhahnCollector:
         burn_norm = BoundaryNorm(np.arange(0.5, n_burn + 1.5), n_burn)
         burn_plot = np.where(burn_grid >= 1.0, burn_grid, np.nan)
 
-        fig, ax = plt.subplots(figsize=(7.0, 4.4))
+        fig, ax = plt.subplots(figsize=(9.5, 4.8))
         # contourf/contour need at least two time columns.
         can_contour = len(x) >= 2
+
+        # Boolean zone masks used to decide where a border runs inside another
+        # bordered zone (POR, convection, density inversion, temperature
+        # inversion, semiconvection) and should be stippled.
+        conv_bool = (np.nan_to_num(mix_grid, nan=0.0) == 1.0)
+        semi_bool = (np.nan_to_num(mix_grid, nan=0.0) == 3.0)
+        inv_bool = inv_grid > 0.0
+        dens_bool = dens_inv_grid > 0.0
+        red_bool = red_grid > 0.0
+        other_bordered = red_bool | dens_bool | inv_bool | semi_bool
 
         # 1. Burning regions: filled colours.
         ax.pcolormesh(
@@ -423,8 +441,11 @@ class KippenhahnCollector:
             shading="nearest", zorder=1,
         )
 
-        # 2. Mixing regions: hatched, unfilled overlays.
+        # 2. Mixing regions: Julia-style swirl texture for convection
+        # (code 1); the remaining mixing types keep their hatched overlays.
         mix_handles = []
+        conv_mask = None
+        semi_mask = None
         present_mix = sorted(
             int(v) for v in np.unique(mix_grid[np.isfinite(mix_grid)]) if int(v) != 0
         )
@@ -432,12 +453,42 @@ class KippenhahnCollector:
             label, colour, hatch = MIX_INFO.get(
                 code, (f"Mix type {code}", "#333333", "..")
             )
+            mask = (mix_grid == code).astype(float)
+            if code == 1 and mask.any():
+                conv_mask = mask > 0.0
+                _draw_split_border(
+                    ax, x, y, mask, other_bordered & ~conv_bool,
+                    "#666666", linewidth=0.6, solid_alpha=0.60,
+                    dash_alpha=0.40, zorder=2,
+                    dash=(0, (1, 1)),
+                )
+                mix_handles.append(
+                    plt.Line2D([], [], color="#666666", linewidth=0.7,
+                               linestyle=(0, (1, 1)),
+                               label="Convection")
+                )
+                continue
+            if code == 3 and mask.any():
+                semi_mask = mask > 0.0
+                # Semiconvection is always drawn dashed: it is a weak,
+                # partial-mixing regime, not a sharp convective boundary.
+                ax.contour(
+                    x, y, mask, levels=[0.5],
+                    colors=["#17BECF"], linewidths=0.6,
+                    alpha=0.50, linestyles=[(0, (1, 1))],
+                    zorder=2,
+                )
+                mix_handles.append(
+                    plt.Line2D([], [], color="#17BECF", linewidth=0.7,
+                               linestyle=(0, (1, 1)),
+                               label="Semiconvection")
+                )
+                continue
             if code == -1:
                 hatch = ""
                 face = (0.6, 0.6, 0.6, 0.15)
             else:
                 face = (1.0, 1.0, 1.0, 0.0)
-            mask = (mix_grid == code).astype(float)
             cs = ax.contourf(
                 x, y, mask, levels=[0.5, 1.5], hatches=[hatch],
                 colors=[face], zorder=2,
@@ -448,24 +499,22 @@ class KippenhahnCollector:
                 Patch(facecolor=face, edgecolor=colour, hatch=hatch, label=label)
             )
 
-        # 3. Temperature inversion: light blue fill + blue hatching.
+        # 3. Temperature inversion: blue outline + down-arrow texture
+        # (inverted thermal stratification).
         inv_handles = []
-        if can_contour and inv_grid.any():
-            cs = ax.contourf(
-                x, y, inv_grid.astype(float), levels=[0.5, 1.5],
-                hatches=["\\\\"], colors=[(0.12, 0.47, 0.71, 0.18)], zorder=3,
-            )
-            cs.set_edgecolor("#1F77B4")
-            cs.set_linewidth(0.0)
-            ax.contour(
-                x, y, inv_grid.astype(float), levels=[0.5],
-                colors="#1F77B4", linewidths=1.6, zorder=4,
+        inv_mask = inv_grid > 0.0
+        if can_contour and inv_mask.any():
+            _draw_split_border(
+                ax, x, y, inv_grid.astype(float),
+                conv_bool | red_bool | dens_bool | semi_bool,
+                "#1F77B4", linewidth=0.7, solid_alpha=0.90,
+                dash_alpha=0.50, zorder=4,
+                dash=(0, (1, 1)),
             )
             inv_handles.append(
-                Patch(
-                    facecolor=(0.12, 0.47, 0.71, 0.18), edgecolor="#1F77B4",
-                    hatch="\\\\", label=r"Inversion ($\nabla T<0$)",
-                )
+                plt.Line2D([], [], marker=r"$\downarrow$", color="#1F77B4",
+                           linestyle="None", markersize=6,
+                           label="tmp inversion")
             )
 
         # Density inversion and porosity reduction can cover the same outer-envelope
@@ -477,60 +526,49 @@ class KippenhahnCollector:
         # region look larger than it really is.
         overlap = dens_inv_grid & (red_grid > 0.0)
 
-        # 4. Density inversion: amber fill + continuous outline.
-        # These are outer-envelope zones where logRho increases outwards before
-        # decreasing again, so they appear as isolated bands in mass.
+        # 4. Density inversion: amber outline + up-arrow texture (material
+        # floating on denser layers).
         dens_inv_handles = []
         dens_inv_colour = "#E69F00"
-        dens_inv_face = (0.90, 0.62, 0.00, 0.18)
         if can_contour and dens_inv_grid.any():
-            ax.contourf(
-                x, y, dens_inv_grid.astype(float), levels=[0.5, 1.5],
-                colors=[dens_inv_face], zorder=3.5,
-            )
-            ax.contour(
-                x, y, dens_inv_grid.astype(float), levels=[0.5],
-                colors=dens_inv_colour, linestyles="-", linewidths=1.5, zorder=4.5,
+            _draw_split_border(
+                ax, x, y, dens_inv_grid.astype(float),
+                conv_bool | red_bool | inv_bool | semi_bool,
+                dens_inv_colour, linewidth=0.7, solid_alpha=0.95,
+                dash_alpha=0.50, zorder=4.5,
+                dash=(0, (1.5, 1)),
             )
             dens_inv_handles.append(
-                Patch(
-                    facecolor=dens_inv_face, edgecolor=dens_inv_colour,
-                    linestyle="-", linewidth=1.5,
-                    label="Density Inversion",
-                )
+                plt.Line2D([], [], marker=r"$\uparrow$", color=dens_inv_colour,
+                           linestyle="None", markersize=6,
+                           label="Density inversion")
             )
 
-        # 5. Porosity reduction: grey bands (darker = stronger reduction) with
-        # a continuous outline.  The bands are kept strong enough that a thin,
-        # one-cell-tall layer is still visible.  The fill sits just below the
-        # density_inversion fill so both contribute in overlapping zones.
+        # 5. Porosity reduction: light grey fill with a dashed Julia-style
+        # outline, plus the "snake" texture inside the reduced region.
         red_handles = []
         red_mask = (red_grid > 0.0).astype(float)
         if can_contour and red_mask.any():
             red_plot = np.where(red_grid > 0.0, red_grid, np.nan)
-            max_red = float(np.nanmax(red_plot))
-            n_bins = max(1, int(np.ceil(max_red / REDUCTION_STEP)))
-            levels = np.linspace(0.0, n_bins * REDUCTION_STEP, n_bins + 1)
-            shades = np.linspace(0.60, 0.15, n_bins)
-            alphas = np.linspace(0.35, 0.75, n_bins)
-            red_colors = [
-                (float(s), float(s), float(s), float(a))
-                for s, a in zip(shades, alphas)
-            ]
+            # Light translucent uniform fill (strength information is kept in
+            # the band levels below via the outline, but the fill stays calm).
             ax.contourf(
-                x, y, red_plot, levels=levels, colors=red_colors, zorder=3.4,
+                x, y, red_plot, levels=[0.0, 1.0],
+                colors=[(0.45, 0.45, 0.45, 0.10)], zorder=3.4,
             )
-            # Continuous edge around the whole reduction region.
-            ax.contour(
-                x, y, red_mask, levels=[0.5],
-                colors="#2F2F2F", linestyles="-", linewidths=1.3, zorder=5,
+            # Border: solid except on the parts that overlap another bordered
+            # zone, where it is stippled.
+            _draw_split_border(
+                ax, x, y, red_mask,
+                conv_bool | inv_bool | dens_bool | semi_bool,
+                "#2E2E2E", linewidth=0.85, solid_alpha=0.85,
+                dash_alpha=0.50, zorder=5,
+                dash=(0, (2, 1.5)),
             )
             red_handles.append(
-                Patch(
-                    facecolor=(0.42, 0.42, 0.42, 0.55),
-                    edgecolor="#2F2F2F", linestyle="-", linewidth=1.3,
-                    label=r"Porosity reduction",
-                )
+                plt.Line2D([], [], color="#2E2E2E", linewidth=0.85,
+                           linestyle=(0, (2, 1.5)),
+                           label="POR")
             )
 
         # 6. Overlap outline.  Draw the dark porosity border along the shared
@@ -543,12 +581,13 @@ class KippenhahnCollector:
             both = overlap.astype(float)
             ax.contour(
                 x, y, both, levels=[0.2],
-                colors="#2F2F2F", linestyles="-", linewidths=1.4, zorder=5.2,
+                colors="#2E2E2E", linestyles=[(0, (1, 1))],
+                linewidths=1.0, alpha=0.70, zorder=5.2,
             )
             ax.contour(
                 x, y, both, levels=[0.2],
-                colors=dens_inv_colour, linestyles=[(0, (2, 2))],
-                linewidths=1.4, zorder=5.2,
+                colors=dens_inv_colour, linestyles=[(0, (1, 1))],
+                linewidths=1.0, alpha=0.70, zorder=5.2,
             )
 
         # 7. Surface and core boundaries.  Use the same red dashed style as the
@@ -559,15 +598,15 @@ class KippenhahnCollector:
             float(y_lim[1]) - float(y_lim[0])
         )
         ax.plot(
-            x, surface + surface_offset, color="red", linewidth=1.5,
-            linestyle="--", zorder=0, label="Star Boundaries",
+            x, surface + surface_offset, color="red", linewidth=0.8,
+            linestyle="--", zorder=0, label="Stellar surface",
         )
         core_handles = []
         for label, colour, values in core_lines.values():
-            ax.plot(x, values, color=colour, linewidth=1.0, linestyle="--",
+            ax.plot(x, values, color=colour, linewidth=0.6, linestyle="--",
                     zorder=6)
             core_handles.append(
-                plt.Line2D([], [], color=colour, linewidth=1.0,
+                plt.Line2D([], [], color=colour, linewidth=0.6,
                            linestyle="--", label=label)
             )
 
@@ -582,8 +621,13 @@ class KippenhahnCollector:
         if invert_x:
             ax.invert_xaxis()
         ax.set_xlabel(x_label)
+        ax.xaxis.set_major_formatter(
+            mpl.ticker.FuncFormatter(
+                lambda v, pos=None: utils.format_star_age(v)
+            )
+        )
         ax.set_ylabel(r"Enclosed mass $M_r$ ($M_\odot$)")
-        ax.grid(True, which="major", alpha=0.18, linewidth=0.5)
+        plotstyle.grid(ax, which="major")
 
         burn_handles = [
             Patch(facecolor=colour, label=f"{label} burning")
@@ -595,22 +639,232 @@ class KippenhahnCollector:
             + [
                 plt.Line2D(
                     [], [], color="red", linewidth=1.5, linestyle="--",
-                    label="Star Boundaries",
+                    label="Stellar surface",
                 )
             ]
             + mix_handles
         )
         leg = ax.legend(
-            handles=all_handles, loc="upper right", fontsize=7,
-            framealpha=1.0, ncol=2,
+            handles=all_handles, loc="center left",
+            bbox_to_anchor=(1.02, 0.5), fontsize=6.8,
+            framealpha=0.9, handlelength=2.0, handletextpad=0.5,
+            labelspacing=0.3, borderaxespad=0.4,
         )
         leg.get_frame().set_facecolor("white")
-        leg.get_frame().set_edgecolor("#aaaaaa")
+        leg.get_frame().set_edgecolor("#cccccc")
         leg.set_zorder(10)
 
-        fig.tight_layout()
+        # Reserve the right margin for the outside legend.
+        fig.tight_layout(rect=[0, 0, 0.78, 1])
+        # Draw the Julia-style textures after the layout is fixed (pixel
+        # sizes then match the final geometry).
+        if conv_mask is not None:
+            _draw_swirls(ax, conv_mask, x, y)
+        if semi_mask is not None:
+            # Fewer, more spaced-out symbols: semiconvection mixes weakly.
+            _draw_swirls(ax, semi_mask, x, y, color="#17BECF",
+                         target=120, gap_px=2.0)
+        if can_contour and red_mask.any():
+            _draw_snakes(ax, red_mask > 0.0, x, y)
+        if can_contour and inv_mask.any():
+            _draw_markers(ax, inv_mask, x, y, marker=r"$\downarrow$",
+                          color="#1F77B4", size_px=2.8, gap_px=1.5,
+                          target=800, seed=91, alpha=0.72)
+        if can_contour and dens_inv_grid.any():
+            _draw_markers(ax, dens_inv_grid, x, y, marker=r"$\uparrow$",
+                          color=dens_inv_colour, size_px=2.5,
+                          gap_px=1.5, target=800, seed=101, alpha=0.76)
         plotstyle.save_figure(fig, out_path)
         print(f"    Saved: {out_path}")
+
+
+# ---------------------------------------------------------------------------
+# Textures (Julia-style): swirls for convection, snakes for porosity.
+# ---------------------------------------------------------------------------
+
+def _grid_pixels(ax, mask, x, y):
+    """Pixel coordinates of every masked grid cell.
+
+    The mask is (ny mass rows, nx time columns); ``x`` is the time axis
+    and ``y`` the enclosed-mass axis.
+    """
+    pos = np.argwhere(mask)
+    if len(pos) == 0:
+        return pos, np.empty((0, 2))
+    idxxy = np.stack([x[pos[:, 1]], y[pos[:, 0]]], axis=1)
+    return pos, ax.transData.transform(idxxy)
+
+
+def _inside_grid(mask, x, y, dd):
+    """Boolean array: which data points (dd) fall inside the mask grid.
+
+    Points outside the plotted time/mass domain are rejected outright on both
+    ends (not just clipped to an edge cell), so symbols never spill outside
+    the axis or the relevant zone.
+    """
+    vx = dd[:, 0]
+    vy = dd[:, 1]
+    if np.any(vx < float(np.min(x))) or np.any(vx > float(np.max(x))):
+        return np.zeros(len(dd), dtype=bool)
+    if np.any(vy < float(np.min(y))) or np.any(vy > float(np.max(y))):
+        return np.zeros(len(dd), dtype=bool)
+    ix = np.searchsorted(x, vx)
+    iy = np.searchsorted(y, vy)
+    ix = np.clip(ix, 0, len(x) - 1)
+    iy = np.clip(iy, 0, len(y) - 1)
+    return mask[iy, ix]
+
+
+def _place_texture(ax, mask, x, y, *, probe_px, gap_px, target, seed, max_attempts):
+    """Uniformly scatter fixed-size probes inside the mask (pixel-space).
+
+    Returns the accepted anchor pixels as an (N, 2) array.
+
+    Candidates are drawn uniformly from the mask's pixel-space bounding box and
+    accepted only when their whole probe disk lies inside the mask and keeps a
+    minimum centre distance (``2*probe_px + gap_px``) from every accepted
+    neighbour.  Sampling in pixel space keeps the symbols visually uniform
+    even though the time axis is logarithmic, so they do not line up in
+    columns that happen to belong to specific saved-profile times.
+    """
+    pos, pix = _grid_pixels(ax, mask, x, y)
+    n = len(pos)
+    if n == 0:
+        return np.empty((0, 2))
+    rng = np.random.default_rng(seed)
+    inv = ax.transData.inverted()
+    # Fine ring sampling so concave boundaries are respected tightly.
+    ring = np.arange(48) * 2.0 * np.pi / 48.0
+    probe = probe_px
+    min2 = (2.0 * probe + gap_px) ** 2
+    xmin, xmax = float(pix[:, 0].min()), float(pix[:, 0].max())
+    ymin, ymax = float(pix[:, 1].min()), float(pix[:, 1].max())
+
+    accepted = []
+    attempts = 0
+    # Check containment with a margin: glyphs (notably the mathtext arrows)
+    # render up to ~1.4x their probe radius, so require the ring to fit
+    # comfortably inside the mask rather than exactly at its edge.
+    check_radius = probe * 1.6
+    while len(accepted) < target and attempts < max_attempts:
+        batch_x = rng.uniform(xmin, xmax, size=2048)
+        batch_y = rng.uniform(ymin, ymax, size=2048)
+        for px0, py0 in zip(batch_x, batch_y):
+            attempts += 1
+            if attempts > max_attempts or len(accepted) >= target:
+                break
+            sx = px0 + check_radius * np.cos(ring)
+            sy = py0 + check_radius * np.sin(ring)
+            dd = inv.transform(np.column_stack([sx, sy]))
+            if not _inside_grid(mask, x, y, dd).all():
+                continue
+            if accepted:
+                a = np.asarray(accepted)
+                if np.min((a[:, 0] - px0) ** 2 + (a[:, 1] - py0) ** 2) < min2:
+                    continue
+            accepted.append((px0, py0))
+    return np.asarray(accepted)
+
+
+def _draw_swirls(ax, mask, x, y, *, radius_px=1.7, gap_px=1.0,
+                 target=2000, seed=73, color="#404040", alpha=0.60,
+                 linewidth=0.4, zorder=4):
+    """Small spirals scattered inside the convective mask (Julia style)."""
+    anchors = _place_texture(ax, mask, x, y, probe_px=radius_px,
+                             gap_px=gap_px, target=target, seed=seed,
+                             max_attempts=150_000)
+    if len(anchors) == 0:
+        return
+    rng = np.random.default_rng(seed)
+    inv = ax.transData.inverted()
+    theta = np.linspace(0.0, 3.0 * np.pi, 56)
+    rr = np.linspace(0.15, 1.0, 56)
+    for px0, py0 in anchors:
+        phi = rng.uniform(0.0, 2.0 * np.pi)
+        xs = px0 + radius_px * rr * np.cos(theta + phi)
+        ys = py0 + radius_px * rr * np.sin(theta + phi)
+        dd = inv.transform(np.column_stack([xs, ys]))
+        ax.plot(dd[:, 0], dd[:, 1], color=color, linewidth=linewidth,
+                alpha=alpha, zorder=zorder, solid_capstyle="round")
+
+
+def _draw_snakes(ax, mask, x, y, *, height_px=7.3, amplitude_px=1.0,
+                 gap_px=2.0, target=1100, seed=73, color="#2E2E2E",
+                 alpha=0.60, linewidth=0.45, zorder=4):
+    """Short sinusoidal wavy lines scattered inside the porosity mask."""
+    anchors = _place_texture(ax, mask, x, y, probe_px=height_px / 2.0,
+                             gap_px=gap_px, target=target, seed=seed,
+                             max_attempts=150_000)
+    if len(anchors) == 0:
+        return
+    rng = np.random.default_rng(seed)
+    inv = ax.transData.inverted()
+    theta = np.linspace(-0.5, 0.5, 25)
+    for px0, py0 in anchors:
+        phi = rng.uniform(0.0, 2.0 * np.pi)
+        xs = px0 + amplitude_px * np.sin(6.0 * np.pi * theta + phi)
+        ys = py0 + height_px * theta
+        dd = inv.transform(np.column_stack([xs, ys]))
+        ax.plot(dd[:, 0], dd[:, 1], color=color, linewidth=linewidth,
+                alpha=alpha, zorder=zorder)
+
+
+def _draw_split_border(ax, x, y, mask, overlap, color, *,
+                       linewidth=1.0, solid_alpha=0.85, dash_alpha=0.45,
+                       dash=(0, (2, 2)), zorder=4):
+    """Border line: continuous solid where it does not touch another bordered
+    zone, stippled (dashed) only on the stretches that overlap one.  Each
+    contour polyline is split into solid/dashed runs by vertex classification
+    with a small median filter to avoid single-point flicker."""
+    m = np.asarray(mask, dtype=float)
+    ov = np.asarray(overlap, dtype=bool)
+    cs = ax.contour(x, y, m, levels=[0.5], colors=["none"], zorder=zorder)
+    segs = cs.allsegs[0]
+    cs.remove()
+    xs = np.asarray(x)
+    ys = np.asarray(y)
+    for seg in segs:
+        seg = np.asarray(seg)
+        if len(seg) < 2:
+            continue
+        ix = np.clip(np.searchsorted(xs, seg[:, 0]), 0, len(xs) - 1)
+        iy = np.clip(np.searchsorted(ys, seg[:, 1]), 0, len(ys) - 1)
+        flag = ov[iy, ix].astype(int)
+        if len(flag) >= 3:
+            flag = np.array([
+                np.median(flag[max(0, i - 1):i + 2]) for i in range(len(flag))
+            ]) > 0.5
+        switches = np.flatnonzero(np.diff(flag.astype(int)))
+        bounds = np.concatenate(([0], switches + 1, [len(seg)]))
+        for k in range(len(bounds) - 1):
+            a, b = int(bounds[k]), int(bounds[k + 1])
+            if b - a < 1:
+                continue
+            if flag[a]:
+                ax.plot(seg[a:b, 0], seg[a:b, 1], color=color,
+                        linewidth=linewidth, alpha=dash_alpha,
+                        linestyle=dash, zorder=zorder)
+            else:
+                ax.plot(seg[a:b, 0], seg[a:b, 1], color=color,
+                        linewidth=linewidth, alpha=solid_alpha,
+                        linestyle="-", zorder=zorder)
+
+
+def _draw_markers(ax, mask, x, y, *, marker="o", size_px=3.5,
+                  gap_px=3.0, target=280, seed=83, color="#333333",
+                  alpha=0.85, zorder=4):
+    """Small identical symbols scattered inside a mask (density/temperature
+    inversion textures)."""
+    anchors = _place_texture(ax, mask, x, y, probe_px=size_px,
+                             gap_px=gap_px, target=target, seed=seed,
+                             max_attempts=120_000)
+    if len(anchors) == 0:
+        return
+    inv = ax.transData.inverted()
+    dd = inv.transform(anchors)
+    ax.plot(dd[:, 0], dd[:, 1], linestyle="None", marker=marker,
+            color=color, markersize=size_px * 1.4, alpha=alpha,
+            zorder=zorder)
 
 
 # ---------------------------------------------------------------------------
