@@ -1,5 +1,6 @@
 import os
 
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import mesa_h5 as mr
 import numpy as np
@@ -57,9 +58,22 @@ def _get_valid_isos(prof) -> list[str]:
     return valid
 
 
+def _mass_fraction_pct(value, pos=None):
+    """Tick formatter: mass fraction (0-1) as a short percentage."""
+    if value == 0:
+        return "0"
+    pct = value * 100.0
+    if pct >= 10:
+        return f"{pct:.0f}"
+    if pct >= 1:
+        return f"{pct:.1f}".rstrip("0").rstrip(".")
+    return f"{pct:.2f}".rstrip("0").rstrip(".")
+
+
 def _setup_ax(ax):
-    ax.set_ylabel("Mass Fraction")
+    ax.set_ylabel("Mass fraction (%)")
     ax.set_yscale("symlog", linthresh=0.01)
+    ax.yaxis.set_major_formatter(mpl.ticker.FuncFormatter(_mass_fraction_pct))
     plotstyle.grid(ax)
     # Legend sits just outside the right edge of the plot.
     plotstyle.legend(ax, loc="center left", bbox_to_anchor=(1.02, 0.5))
@@ -211,13 +225,20 @@ def _plot_abundance_evolution_from_data(
     _finalize_ax(ax)
 
     if len(model_numbers) > 1:
+        # One age label per model-number mark: mirror the bottom-axis ticks
+        # exactly, so every mark gets its own star age and labels can't
+        # drift onto the wrong mark or intersect each other.
+        ax.xaxis.set_major_locator(mpl.ticker.MaxNLocator(6, integer=True))
         sec_ax = ax.secondary_xaxis("top")
-        n_ticks = min(5, len(model_numbers))
-        idx = np.linspace(0, len(model_numbers) - 1, n_ticks, dtype=int)
-        sec_ax.set_xticks(model_numbers[idx])
+        sec_ax.set_xticks(ax.get_xticks())
         sec_ax.set_xticklabels(
-            [utils.format_star_age(star_ages[i]) for i in idx],
-            fontsize=7, rotation=45,
+            [
+                utils.format_star_age(
+                    float(np.interp(t, model_numbers, star_ages))
+                )
+                for t in ax.get_xticks()
+            ],
+            fontsize=6.5,
         )
         sec_ax.set_xlabel("Star Age", fontsize=8)
 
