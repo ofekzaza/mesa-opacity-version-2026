@@ -1,3 +1,4 @@
+import matplotlib as mpl
 import plotstyle
 
 # Legend acronyms used across the figures:
@@ -165,6 +166,46 @@ _SUFFIXES = (
     "_reduction_post_default", "_reduction_post", "_reduction_suite",
     "_reduction_default", "_reduction", "_post", "_suite", "_default",
 )
+
+
+def age_unit(age_years):
+    """Pick a readable unit for an age given in years -> (scale, unit).
+
+    Boundaries sit slightly below the nominal 10^3/10^6/10^9 so a value like
+    999 999 yr renders as 1 Myr instead of an awkward 1000 kyr.
+    """
+    a = abs(age_years)
+    if a >= 0.9995e9:
+        return 1e9, "Gyr"
+    if a >= 0.9995e6:
+        return 1e6, "Myr"
+    if a >= 0.9995e3:
+        return 1e3, "kyr"
+    return 1.0, "yr"
+
+
+def _fmt_no_e(value):
+    """Render a number without ever using e-notation, max 2 decimals."""
+    text = f"{value:.2f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def format_star_age(age_years, scale=None, unit=None):
+    """Format an age (years) as a short number + unit, e.g. '2.34 Myr'.
+
+    The unit adapts to the magnitude of each value (yr/kyr/Myr/Gyr), so a
+    tick of 0.0001 Myr renders as '100 yr' rather than '0.0001 Myr'.
+    """
+    if scale is None:
+        scale, unit = age_unit(abs(age_years))
+    return f"{_fmt_no_e(age_years / scale)} {unit}"
+
+
+def star_age_formatter(_max_age=None):
+    """Matplotlib formatter: years with a per-tick adaptive unit, never e-notation."""
+    return mpl.ticker.FuncFormatter(
+        lambda v, pos=None: "0" if v == 0 else format_star_age(v)
+    )
 
 
 def _model_key(name: str) -> str:

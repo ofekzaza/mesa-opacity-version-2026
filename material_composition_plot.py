@@ -216,9 +216,10 @@ def _plot_abundance_evolution_from_data(
         idx = np.linspace(0, len(model_numbers) - 1, n_ticks, dtype=int)
         sec_ax.set_xticks(model_numbers[idx])
         sec_ax.set_xticklabels(
-            [f"{star_ages[i]:.2e}" for i in idx], fontsize=7, rotation=45
+            [utils.format_star_age(star_ages[i]) for i in idx],
+            fontsize=7, rotation=45,
         )
-        sec_ax.set_xlabel("Star Age (yr)", fontsize=8)
+        sec_ax.set_xlabel("Star Age", fontsize=8)
 
     plt.tight_layout()
     out_path = f"{out_dir}/Mass_{mass}_{name}_abundance_evolution.png"

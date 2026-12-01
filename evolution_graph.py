@@ -279,6 +279,7 @@ def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
 
     base_colors: dict[str, str] = {}
     any_plotted = False
+    max_age = None
 
     # If every plotted run shares a trait, drop the redundant suffix word.
     all_winds = all("_reduction" in n for n in names)
@@ -310,6 +311,8 @@ def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
                      markeredgecolor="white", markeredgewidth=0.6, zorder=4)
             plt.plot(x[0], y[0], "o", markersize=4.5, color=color,
                      mfc="none", markeredgewidth=0.8, zorder=4)
+            if max_age is None or float(np.max(x)) > max_age:
+                max_age = float(np.max(x))
             any_plotted = True
         else:
             prof_files = utils.list_profiles(path)
@@ -343,6 +346,9 @@ def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
             raw.sort(key=lambda x: x[0])
             ages, vals = zip(*raw)
 
+            if max_age is None or float(ages[-1]) > max_age:
+                max_age = float(ages[-1])
+
             kwargs, is_winds, base_name = utils.get_line_kwargs(
                 name, base_colors,
                 drop_winds=all_winds, drop_post=all_post, drop_suite=all_suite,
@@ -362,7 +368,11 @@ def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
         print(f"    evolution_graph: nothing to plot for '{y_axis}'")
         return
 
-    plt.xlabel(utils.pretty_axis_name("star_age"))
+    if max_age is not None:
+        plt.xlabel("Star age")
+        plt.gca().xaxis.set_major_formatter(utils.star_age_formatter())
+    else:
+        plt.xlabel(utils.pretty_axis_name("star_age"))
     plt.ylabel(utils.pretty_axis_name(y_axis))
     plotstyle.grid()
     plotstyle.legend()
@@ -417,6 +427,7 @@ def plot_percentages(mass: int, names: list[str], phase: str = ""):
         if not np.isfinite(mass_initial) or mass_initial == 0:
             print(f"    percentages({name}): invalid initial mass")
             continue
+        max_age = float(np.max(age))
 
         plt.plot(
             age, 100.0 * mass_star / mass_initial, color="C0", linestyle="-",
@@ -434,7 +445,11 @@ def plot_percentages(mass: int, names: list[str], phase: str = ""):
         print("    percentages: nothing to plot")
         return
 
-    plt.xlabel("Star Age (yr)")
+    if max_age is not None:
+        plt.xlabel("Star age")
+        plt.gca().xaxis.set_major_formatter(utils.star_age_formatter())
+    else:
+        plt.xlabel("Star Age (yr)")
     plt.ylabel("Percentage")
     plt.ylim(0, 105)
     plotstyle.grid()
@@ -472,7 +487,8 @@ def _draw_tau_figure(
         )
 
     ax = plt.gca()
-    plt.xlabel(xlabel)
+    plt.xlabel("Star time to live")
+    ax.xaxis.set_major_formatter(utils.star_age_formatter())
     plt.ylabel(r"$\tau = \frac{1}{X}\frac{dX}{dt}$ $(\mathrm{yr}^{-1})$")
     if invert_x:
         ax.invert_xaxis()
@@ -498,7 +514,8 @@ def _draw_tau_figure(
         ax.set_xticks(xticks)
         ax.set_xticklabels(
             [
-                f"{int(round(t))}\n{np.interp(t, x, secondary_age):.2e}"
+                f"{int(round(t))}\n"
+                f"{utils.format_star_age(np.interp(t, x, secondary_age))}"
                 for t in xticks
             ]
         )
