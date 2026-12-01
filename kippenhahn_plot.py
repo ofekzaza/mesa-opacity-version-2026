@@ -1240,8 +1240,9 @@ def _label_positions(ax, chan_grid, x, y, present_channels, min_cells=150):
         # other zones, search small recursive offsets (in pixel space) for a
         # direction where all sampled text points are inside the zone.
         text = CHANNELS[ci - 1][1]
-        half_w_px = 0.31 * 6.5 * len(text)
-        half_h_px = 0.55 * 6.5
+        margin_px = 2.0
+        half_w_px = 0.31 * 6.5 * len(text) + margin_px
+        half_h_px = 0.55 * 6.5 + margin_px
         sx0, sy0 = ax.transData.transform((float(xs[j]), float(ys[i])))
 
         def box_fits(px, py):
