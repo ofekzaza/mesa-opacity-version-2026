@@ -32,6 +32,9 @@ import mesa_h5 as mr
 import numpy as np
 
 import utils
+import plotstyle
+
+plotstyle.apply()
 
 # The masses and model variants to compare.
 DEFAULT_MASSES = [30, 40, 50, 60, 70, 80, 90, 100]
@@ -137,7 +140,7 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
     suffix = PHASES[phase]
     phase_label = phase.replace("_", "-").replace("ms", "MS")
 
-    fig, ax = plt.subplots(figsize=(10.0, 7.5))
+    fig, ax = plt.subplots(figsize=(7.0, 5.0))
     plotted = 0
     for mass in masses:
         track = load_track(mass, suffix)
@@ -174,7 +177,6 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
         linestyle="--",
         alpha=0.9,
         zorder=6,
-        label=r"HD limit",
     )
 
     ax.set_xlabel(r"$\log\,(T_{\mathrm{eff}}/\mathrm{K})$")
@@ -191,11 +193,6 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
         title=r"Mass", loc="best", fontsize=9, title_fontsize=9,
         framealpha=1.0, ncol=2,
     )
-    ax.add_artist(mass_legend)
-    ax.legend(
-        handles=[hd_line], loc="lower left", bbox_to_anchor=(0.0, 0.045),
-        fontsize=8.5, framealpha=1.0,
-    )
     ax.text(
         0.01, 0.01, "circles: first model    squares: last model",
         transform=ax.transAxes, fontsize=7.5, color="#555555",
@@ -208,8 +205,7 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
     out_path = (
         f"{out_dir}/HR_ours_masses_{min(masses)}-{max(masses)}m_{phase}.png"
     )
-    fig.savefig(out_path, dpi=300)
-    plt.close(fig)
+    plotstyle.save_figure(fig, out_path)
     print(f"    Saved: {out_path}")
     return out_path
 

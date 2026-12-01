@@ -25,6 +25,9 @@ import mesa_h5 as mr
 import numpy as np
 
 import utils
+import plotstyle
+
+plotstyle.apply()
 from hr_mass_comparison import DEFAULT_MASSES, MASS_COLOURS, PHASES
 
 
@@ -69,7 +72,7 @@ def plot_phase(
     scale_label = "log time" if log_scale else "linear time"
     scale_suffix = "log" if log_scale else "linear"
 
-    fig, ax = plt.subplots(figsize=(10.0, 7.5))
+    fig, ax = plt.subplots(figsize=(7.0, 5.0))
     plotted = 0
     for mass in masses:
         track = load_track(mass, suffix)
@@ -120,8 +123,7 @@ def plot_phase(
         f"{out_dir}/RADIUS_ours_masses_{min(masses)}-{max(masses)}m_{phase}"
         f"_{scale_suffix}.png"
     )
-    fig.savefig(out_path, dpi=300)
-    plt.close(fig)
+    plotstyle.save_figure(fig, out_path)
     print(f"    Saved: {out_path}")
     return out_path
 

@@ -4,6 +4,9 @@ import matplotlib.pyplot as plt
 import mesa_h5 as mr
 
 import utils
+import plotstyle
+
+plotstyle.apply()
 
 # List of history file names (without extensions)
 NAMES = [
@@ -36,6 +39,13 @@ import utils
 def plot_hr_diagram(mass: int, names: list[str], phase: str = ""):
     base_colors = {}
     phase_suffix = f"_{phase}" if phase else ""
+    fig, ax = plt.subplots(figsize=(7.0, 5.0))
+
+    # If every plotted run shares a trait, drop the redundant suffix word.
+    all_winds = all("_reduction" in n for n in names)
+    all_post = all(n.endswith("_post") for n in names)
+    all_suite = all(n.endswith("_suite") for n in names)
+
     for name in names:
         path = f"{mass}m-{name}/LOGS/history.data"
 
@@ -43,32 +53,42 @@ def plot_hr_diagram(mass: int, names: list[str], phase: str = ""):
             # Load the history data
             history = mr.MesaData(path)
 
-            kwargs, is_winds, base_name = utils.get_line_kwargs(name, base_colors)
+            kwargs, is_winds, base_name = utils.get_line_kwargs(
+                name, base_colors,
+                drop_winds=all_winds, drop_post=all_post, drop_suite=all_suite,
+            )
 
             # Plot log_L vs. log_Teff
-            (line,) = plt.plot(history.log_Teff, history.log_L, **kwargs)
+            (line,) = ax.plot(history.log_Teff, history.log_L, **kwargs)
             color = line.get_color()
 
             if not is_winds:
                 base_colors[base_name] = color
 
-            plt.plot(history.log_Teff[-1], history.log_L[-1], "o", color=color)
+            ax.plot(history.log_Teff[-1], history.log_L[-1], "s",
+                    color=color, markersize=4.5, markeredgecolor="white",
+                    markeredgewidth=0.6, zorder=4)
+            ax.plot(history.log_Teff[0], history.log_L[0], "o",
+                    color=color, markersize=4.5, mfc="none",
+                    markeredgewidth=0.8, zorder=4)
         except FileNotFoundError:
-            print(f"Warning: {path}.data not found. Skipping.")
+            print(f"Warning: {path} not found. Skipping.")
 
     # Customize the plot
-    plt.xlabel(r"$\log (T_{\text{eff}}/\text{K})$")
-    plt.ylabel(r"$\log (L/L_{\odot})$")
-    # plt.title(f"{mass} Mass Star Hertzsprung-Russell Diagram")
-    plt.gca().invert_xaxis()  # HR diagrams have Teff decreasing to the right
-    plt.grid(True)
-    plt.legend()
-    plt.tight_layout()
+    ax.set_xlabel(r"$\log\,(T_{\mathrm{eff}}/\mathrm{K})$")
+    ax.set_ylabel(r"$\log\,(L/L_\odot)$")
+    # HR diagrams have Teff decreasing to the right
+    ax.invert_xaxis()
+    plotstyle.grid(ax)
+    plotstyle.legend(ax, fontsize=8)
 
     # Save the plot
     os.makedirs(f"{utils.PLOTS_ROOT}/plot{mass}m{phase_suffix}", exist_ok=True)
-    plt.savefig(f"{utils.PLOTS_ROOT}/plot{mass}m{phase_suffix}/mass_{mass}_hr_diagram_comparison.png", dpi=300)
-    plt.close()
+    out_path = (
+        f"{utils.PLOTS_ROOT}/plot{mass}m{phase_suffix}/"
+        f"mass_{mass}_hr_diagram_comparison.png"
+    )
+    plotstyle.save_figure(fig, out_path)
 
 
 if __name__ == "__main__":

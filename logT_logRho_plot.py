@@ -26,6 +26,9 @@ import numpy as np
 import stellar_regimes as sr
 import utils
 from generic_last_log_plot import _convective_mask, _plot_convective_segments
+import plotstyle
+
+plotstyle.apply()
 
 
 BOUNDARY_COLOR = "#7f8c8d"
@@ -338,7 +341,7 @@ def load_last_profiles(mass: int, names: list[str]) -> "dict[str, mr.MesaData | 
 
 def plot(mass: int, names: list[str], phase: str = "",
          _preloaded: "dict | None" = None):
-    plt.figure()
+    plt.figure(figsize=(7.0, 5.2))
     phase_suffix = f"_{phase}" if phase else ""
     base_colors: dict[str, str] = {}
 
@@ -382,8 +385,10 @@ def plot(mass: int, names: list[str], phase: str = "",
         color = line.get_color()
         if not is_winds:
             base_colors[base_name] = color
-        plt.plot(x_data[-1], y_data[-1], "o", markersize=6, color=color)
-        plt.plot(x_data[0], y_data[0], "o", markersize=6, color=color)
+        plt.plot(x_data[-1], y_data[-1], "s", markersize=4.5, color=color,
+                 markeredgecolor="white", markeredgewidth=0.6, zorder=4)
+        plt.plot(x_data[0], y_data[0], "o", markersize=4.5, color=color,
+                 mfc="none", markeredgewidth=0.8, zorder=4)
 
         _plot_convective_segments(x_data, y_data, _convective_mask(prof), color)
 
@@ -402,7 +407,7 @@ def plot(mass: int, names: list[str], phase: str = "",
     plt.xlabel(r"$\log(T/\mathrm{K})$")
     plt.ylabel(r"$\log(\rho\,[\mathrm{g\,cm^{-3}}])$")
 
-    plt.legend(fontsize=8)
+    plotstyle.legend(fontsize=8)
     plt.tight_layout()
 
     # Lock the render geometry the saved image will use (300 dpi) before
@@ -412,8 +417,8 @@ def plot(mass: int, names: list[str], phase: str = "",
     _add_labels(ax, curves)
 
     os.makedirs(f"{utils.PLOTS_ROOT}/plot{mass}m{phase_suffix}", exist_ok=True)
-    plt.savefig(
-        f"{utils.PLOTS_ROOT}/plot{mass}m{phase_suffix}/Mass_{mass}_logT_vs_logRho.png",
-        dpi=300,
+    out_path = (
+        f"{utils.PLOTS_ROOT}/plot{mass}m{phase_suffix}/"
+        f"Mass_{mass}_logT_vs_logRho.png"
     )
-    plt.close()
+    plotstyle.save_figure(plt.gcf(), out_path)

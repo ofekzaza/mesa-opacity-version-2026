@@ -32,3 +32,14 @@ _zip_staging/
 **/make/hdf5_logs.o
 **/make/hdf5_logs.mod
 **/make/hdf5_logs.smod
+julia_plots/
+*.aux
+*.dvi
+*.log
+*.bbl
+*.out
+*.fls
+apj_draft/paper.fdb_latexmk
+apj_draft/skeleton.latexmkrc
+apj_draft/.build/paper.fdb_latexmk
+apj_draft/skeleton_build/skeleton.fdb_latexmk
