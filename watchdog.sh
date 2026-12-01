@@ -14,6 +14,7 @@ for a in "$@"; do
 done
 cd "${args[0]:-.}" || exit 1
 idle=$(( ${args[1]:-60} * 60 ))
+run_start=$(date +%s)   # only judge staleness for files written after this run started
 trap 'pkill -f "./star"; exit 130' INT TERM
 
 while :; do
@@ -30,6 +31,10 @@ while :; do
     f=$(ls -t LOGS 2>/dev/null | head -1)
     [ -n "$f" ] || continue
     m=$(stat -f %m "LOGS/$f" 2>/dev/null) || continue
+    # Files from before this run (e.g. leftover h5 from a previous run)
+    # are not evidence of a hang: the run may not have produced its first
+    # output yet. Only kill when a file written *during* this run goes stale.
+    [ "$m" -lt "$run_start" ] && continue
     if [ $(( $(date +%s) - m )) -ge "$idle" ]; then
       echo "watchdog: no output for $idle s -> killing star, restarting from photo"
       pkill -f './star'
