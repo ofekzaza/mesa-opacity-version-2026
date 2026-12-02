@@ -239,9 +239,9 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
 
     if mass_handles:
         fig.legend(
-            handles=mass_handles, loc="upper left",
+            handles=mass_handles + [hd_line], loc="upper left",
             bbox_to_anchor=(1.01, phase_y), bbox_transform=ax.transAxes,
-            labels=[rf"{m} $M_\odot$" for m in plotted_masses],
+            labels=[rf"{m} $M_\odot$" for m in plotted_masses] + ["HD limit"],
             title=r"Mass", fontsize=9, title_fontsize=9,
             framealpha=1.0,
         )
