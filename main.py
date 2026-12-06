@@ -16,6 +16,7 @@ import hr_mass_comparison
 import kippenhahn_plot
 import logT_logRho_plot
 import material_composition_plot
+import por_prescription_plot
 import radius_time_plot
 from stream import stream_profiles
 
@@ -44,6 +45,9 @@ folders_for_graphs = {
         "ours_reduction_post",
         "supereduction_a=2_reduction",
         "supereduction_a=2_reduction_post",
+        "supereduction_a=5_reduction",
+        "supereduction_a=5_reduction_post",
+        "ours_reduction_memtest",
     ],
     20: [
         "ours_reduction",
@@ -51,6 +55,8 @@ folders_for_graphs = {
         "supereduction_a=2_reduction",
         "supereduction_a=2_reduction_post",
         "ours_reduction_suite",
+        "supereduction_a=5_reduction_post",
+        "ours_reduction_memtest",
     ],
     30: [
         "ours_reduction",
@@ -69,48 +75,79 @@ folders_for_graphs = {
         "mlt++_reduction_post_default",
         "normal_reduction_default",
         "normal_reduction_post_default",
+        "supereduction_a=5_reduction_cold",
+        "supereduction_a=5_reduction_post",
+        "supereduction_a=5_reduction_post_default",
     ],
     40: [
         "ours_reduction",
         "ours_reduction_post",
         "supereduction_a=2_reduction",
         "supereduction_a=2_reduction_post",
+        "normal_reduction",
+        "normal_reduction_post",
+        "mlt++_reduction",
+        "mlt++_reduction_post",
+        "supereduction_a=5_reduction_post",
+        "ours_reduction_memtest",
     ],
     50: [
         "ours_reduction",
         "ours_reduction_post",
         "supereduction_a=2_reduction",
         "supereduction_a=2_reduction_post",
+        "normal_reduction",
+        "normal_reduction_post",
+        "mlt++_reduction",
+        "mlt++_reduction_post",
+        "supereduction_a=5_reduction_post",
     ],
     60: [
         "ours_reduction",
         "ours_reduction_post",
         "supereduction_a=2_reduction",
         "supereduction_a=2_reduction_post",
+        "normal_reduction",
+        "normal_reduction_post",
+        "mlt++_reduction",
+        "ours_reduction_memtest",
     ],
     70: [
         "ours_reduction",
         "ours_reduction_post",
         "supereduction_a=2_reduction",
         "supereduction_a=2_reduction_post",
+        "normal_reduction",
+        "normal_reduction_post",
+        "mlt++_reduction",
+        "mlt++_reduction_post",
     ],
     80: [
         "ours_reduction",
         "ours_reduction_post",
         "supereduction_a=2_reduction",
         "supereduction_a=2_reduction_post",
+        "normal_reduction",
+        "normal_reduction_post",
+        "mlt++_reduction",
+        "mlt++_reduction_post",
     ],
     90: [
         "ours_reduction",
         "ours_reduction_post",
         # "supereduction_a=2_reduction",
         # "supereduction_a=2_reduction_post",
+        "normal_reduction",
+        "normal_reduction_post",
+        "mlt++_reduction",
+        "mlt++_reduction_post",
     ],
     100: [
         "ours_reduction",
         "ours_reduction_post",
-        # "supereduction_a=2_reduction",
-        # "supereduction_a=2_reduction_post",
+        "normal_reduction_post",
+        "mlt++_reduction",
+        "mlt++_reduction_post",
     ],
     300: [
         "ours_reduction",
@@ -152,6 +189,16 @@ for _mass, _names in folders_for_graphs.items():
             continue
     folders_to_run[_mass] = _names
 folders_for_graphs = folders_to_run
+
+# ----------------------------------------------------------------------
+# Figure 1: the POR opacity-reduction prescription (data-independent; the
+# same figure is reproduced in every run of the pipeline).
+# ----------------------------------------------------------------------
+print("Figure 1: POR opacity-reduction prescription")
+try:
+    por_prescription_plot.make_figure()
+except Exception as e:
+    print(f"    por_prescription_plot failed: {e}")
 
 # ----------------------------------------------------------------------
 # Cross-mass HR comparison for the "ours" models (30-100 M☉): one figure
