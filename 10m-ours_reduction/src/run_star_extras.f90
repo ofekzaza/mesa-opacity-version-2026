@@ -70,8 +70,6 @@
                extra_opacity_factor_memory_target = 1.0
             end if
 
-            extra_opacity_factor_memory_target = 1
-
             ! activate extra opacity factor only when we are above threshold
            do i = 1, s%nz
                opacity_target = 1
