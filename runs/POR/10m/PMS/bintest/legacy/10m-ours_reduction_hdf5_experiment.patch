@@ -1,0 +1,346 @@
+diff --git i/10m-ours_reduction/make/makefile w/10m-ours_reduction/make/makefile
+index c39362f..3084c1f 100644
+--- i/10m-ours_reduction/make/makefile
++++ w/10m-ours_reduction/make/makefile
+@@ -7,3 +7,7 @@ endif
+ STAR = star
+ 
+ include $(MESA_DIR)/star/work_standard_makefile
++
++# override: add the SDK include path so `use hdf5` resolves
++run_star_extras.o: $(WORK_SRC_DIR)/run_star_extras.f90
++	$(WORK_COMPILE) -I$(MESASDK_ROOT)/include $<
+diff --git i/10m-ours_reduction/src/run_star_extras.f90 w/10m-ours_reduction/src/run_star_extras.f90
+index 42fdc0a..9a495a9 100644
+--- i/10m-ours_reduction/src/run_star_extras.f90
++++ w/10m-ours_reduction/src/run_star_extras.f90
+@@ -27,6 +27,7 @@
+       use const_def
+       use math_lib
+       use chem_def
++      use hdf5
+       use const_def, only: avo, kerg, pi, amu, clight, crad, Rsun, Lsun, Msun, &
+          secday, secyer, ln10, mev_amu, ev2erg, one_third, two_thirds, four_thirds_pi, &
+          no_mixing, convective_mixing, semiconvective_mixing
+@@ -39,6 +40,24 @@
+ 
+       logical :: tight_logging_set = .false.
+ 
++      ! --- native HDF5 logging (replaces MESA's ASCII logs) ---
++      ! history.h5 / profileN.h5 are HDF5 files (standard, readable by
++      ! h5py / HDFView / matplotlib).  Layout:
++      !   history.h5:  dataset 'data_names' (char(40) x ncols),
++      !                dataset 'data_vals' (real64 nrows x ncols)
++      !   profileN.h5: dataset 'data_names', dataset 'data_vals'
++      !                (real64 nz x ncols), scalar 'model_number',
++      !                scalar 'star_age'
++      integer :: hist_nrows = 0
++      real(dp), allocatable :: hist_vals(:,:)   ! (18, nrows) — transposed for HDF5
++      character(len=40) :: hist_names(18)
++      logical :: h5_initialized = .false.
++      integer :: bin_prof_counter = 0
++      integer :: bin_hist_interval = 5
++      integer :: bin_prof_interval = 200
++      integer, parameter :: bin_magic = 20261127
++      integer, parameter :: bin_version = 2
++
+       ! these routines are called by the standard run_star check_model
+       contains
+ 
+@@ -137,6 +156,10 @@
+             ierr = 0
+             call star_ptr(id, s, ierr)
+             if (ierr /= 0) return
++
++            ! write our own binary logs instead of MESA's ASCII output
++            s% history_interval = 0
++            s% profile_interval = 0
+          end subroutine extras_startup
+ 
+ 
+@@ -324,19 +347,35 @@
+             if (ierr /= 0) return
+             extras_finish_step = keep_going
+ 
+-            ! Tighten logging once C burning is deep (logT > 8.5) so the
+-            ! fast Ne/O/Si phases leave traces in the logs.  Only the central
+-            ! temperature is used: the initial C mass fraction at Z=0.02 is
+-            ! ~0.004, so a C-abundance threshold would fire from model 1.
+-            ! The photo cadence is deliberately left unchanged.
++            ! Tighten binary logging once C burning is deep (logT > 8.5) so
++            ! the fast Ne/O/Si phases leave traces in the logs.  Only the
++            ! central temperature is used: the initial C mass fraction at
++            ! Z=0.02 is ~0.004, so a C-abundance threshold would fire from
++            ! model 1.  The photo cadence is deliberately left unchanged.
+             if (.not. tight_logging_set) then
+                if (s% log_center_temperature > 8.4d0) then
+-                  s% history_interval = 5
+-                  s% profile_interval = 5
++                  bin_prof_interval = 5
+                   tight_logging_set = .true.
+                end if
+             end if
+ 
++            ! append a binary history row every bin_hist_interval steps
++            if (.not. h5_initialized) then
++               call open_binary_history(ierr)
++               if (ierr /= 0) return
++            end if
++            if (mod(s% model_number, bin_hist_interval) == 0) then
++               call add_binary_history_row(s, ierr)
++               if (ierr /= 0) return
++            end if
++
++            ! dump a binary profile every bin_prof_interval steps
++            if (mod(s% model_number, bin_prof_interval) == 0) then
++               bin_prof_counter = bin_prof_counter + 1
++               call write_binary_profile(s, bin_prof_counter, ierr)
++               if (ierr /= 0) return
++            end if
++
+             ! to save a profile,
+                ! s% need_to_save_profiles_now = .true.
+             ! to update the star log,
+@@ -348,6 +387,228 @@
+          end function extras_finish_step
+ 
+ 
++      subroutine open_binary_history(ierr)
++         integer, intent(out) :: ierr
++         integer :: j
++         ierr = 0
++         call h5open_f(ierr)
++         if (ierr /= 0) return
++         h5_initialized = .true.
++         hist_nrows = 0
++         allocate(hist_vals(18,1024))
++         hist_names(1) = 'model_number'
++         hist_names(2) = 'star_age_yr'
++         hist_names(3) = 'dt_years'
++         hist_names(4) = 'star_mass_Msun'
++         hist_names(5) = 'log_L_Lsun'
++         hist_names(6) = 'log_R_Rsun'
++         hist_names(7) = 'Teff_K'
++         hist_names(8) = 'log_cntr_T'
++         hist_names(9) = 'log_cntr_Rho'
++         hist_names(10) = 'log_cntr_P'
++         hist_names(11) = 'center_h1'
++         hist_names(12) = 'center_he4'
++         hist_names(13) = 'center_c12'
++         hist_names(14) = 'center_n14'
++         hist_names(15) = 'center_o16'
++         hist_names(16) = 'center_ne20'
++         hist_names(17) = 'center_si28'
++         hist_names(18) = 'phase_of_evolution'
++      end subroutine open_binary_history
++
++
++      subroutine flush_binary_history(ierr)
++         integer, intent(out) :: ierr
++         integer(HID_T) :: fid, sid, did, tid
++         integer(hsize_t) :: dims(2)
++         ierr = 0
++         if (hist_nrows < 1) return
++         call h5fcreate_f('LOGS/history.h5', H5F_ACC_TRUNC_F, fid, ierr)
++         if (ierr /= 0) return
++         ! data_names
++         dims(1) = 18
++         call h5screate_simple_f(1, dims, sid, ierr)
++         if (ierr /= 0) return
++         call h5tcopy_f(H5T_NATIVE_CHARACTER, tid, ierr)
++         call h5tset_size_f(tid, 40_hsize_t, ierr)
++         call h5dcreate_f(fid, 'data_names', tid, sid, did, ierr)
++         if (ierr /= 0) return
++         call h5dwrite_f(did, tid, hist_names, dims, ierr)
++         call h5dclose_f(did, ierr)
++         call h5tclose_f(tid, ierr)
++         call h5sclose_f(sid, ierr)
++         ! data_vals (Fortran shape (18,nrows) -> C shape (nrows,18))
++         dims(1) = 18
++         dims(2) = hist_nrows
++         call h5screate_simple_f(2, dims, sid, ierr)
++         if (ierr /= 0) return
++         call h5dcreate_f(fid, 'data_vals', H5T_NATIVE_DOUBLE, sid, did, ierr)
++         if (ierr /= 0) return
++         call h5dwrite_f(did, H5T_NATIVE_DOUBLE, hist_vals(1:18,1:hist_nrows), dims, ierr)
++         call h5dclose_f(did, ierr)
++         call h5sclose_f(sid, ierr)
++         call h5fclose_f(fid, ierr)
++      end subroutine flush_binary_history
++
++
++      subroutine add_binary_history_row(s, ierr)
++         type (star_info), pointer :: s
++         integer, intent(out) :: ierr
++         real(dp) :: vals(18), Teff, sigma
++         real(dp), allocatable :: tmp(:,:)
++         integer :: ncap
++         ierr = 0
++         sigma = 5.670374419d-5 ! erg cm^-2 s^-1 K^-4 (Stefan-Boltzmann)
++         ! Teff from L and R
++         Teff = (10.d0**s% log_surface_luminosity * Lsun) / &
++            (4.d0*pi*sigma*(10.d0**s% log_surface_radius * Rsun)**2)
++         Teff = Teff**0.25d0
++         vals(1) = dble(s% model_number)
++         vals(2) = s% star_age
++         vals(3) = s% dt_years
++         vals(4) = s% star_mass
++         vals(5) = s% log_surface_luminosity
++         vals(6) = s% log_surface_radius
++         vals(7) = Teff
++         vals(8) = s% log_center_temperature
++         vals(9) = s% log_center_density
++         vals(10) = s% log_center_pressure
++         vals(11) = s% center_h1
++         vals(12) = s% center_he4
++         vals(13) = s% center_c12
++         vals(14) = s% center_n14
++         vals(15) = s% center_o16
++         vals(16) = s% center_ne20
++         vals(17) = s% center_si28
++         vals(18) = dble(s% phase_of_evolution)
++         if (hist_nrows >= size(hist_vals,2)) then
++            ncap = 2*size(hist_vals,2)
++            allocate(tmp(18,ncap)); tmp = 0.d0
++            tmp(1:18,1:hist_nrows) = hist_vals(1:18,1:hist_nrows)
++            deallocate(hist_vals)
++            call move_alloc(tmp, hist_vals)
++         end if
++         hist_nrows = hist_nrows + 1
++         hist_vals(1:18,hist_nrows) = vals
++         if (mod(hist_nrows,20) == 0) call flush_binary_history(ierr)
++      end subroutine add_binary_history_row
++
++
++      subroutine write_binary_profile(s, number, ierr)
++         type (star_info), pointer :: s
++         integer, intent(in) :: number
++         integer, intent(out) :: ierr
++         integer :: nz, ncols, k, spec
++         integer(HID_T) :: fid, sid, did, tid
++         integer(hsize_t) :: dims(2)
++         character(len=40) :: names(25)
++         character(len=64) :: fname
++         real(dp), allocatable :: vals(:,:)
++         real(dp) :: scalar(1)
++         ierr = 0
++         nz = s% nz
++         ncols = 25
++         names(1) = 'zone'
++         names(2) = 'mass_Msun'
++         names(3) = 'logR_Rsun'
++         names(4) = 'logT'
++         names(5) = 'logRho'
++         names(6) = 'logP'
++         names(7) = 'X'
++         names(8) = 'Y'
++         names(9) = 'Z'
++         names(10) = 'h1'
++         names(11) = 'he4'
++         names(12) = 'c12'
++         names(13) = 'o16'
++         names(14) = 'ne20'
++         names(15) = 'si28'
++         names(16) = 'fe56'
++         names(17) = 'ye'
++         names(18) = 'abar'
++         names(19) = 'gamma1'
++         names(20) = 'gradr'
++         names(21) = 'gradT'
++         names(22) = 'conv_vel'
++         names(23) = 'opacity'
++         names(24) = 'tau'
++         names(25) = 'L_div_Ledd_effective'
++         allocate(vals(ncols,nz))
++         do k = 1, nz
++            vals(1,k) = dble(k)
++            vals(2,k) = s% m(k)/Msun
++            vals(3,k) = s% lnR(k)/ln10 - log10(Rsun)
++            vals(4,k) = s% lnT(k)/ln10
++            vals(5,k) = s% lnd(k)/ln10
++            vals(6,k) = s% lnPeos(k)/ln10
++            vals(7,k) = s% X(k)
++            vals(8,k) = s% Y(k)
++            vals(9,k) = s% Z(k)
++            spec = s% net_iso(ih1)
++            if (spec > 0) then; vals(10,k) = s% xa(spec,k); else; vals(10,k) = 0.d0; end if
++            spec = s% net_iso(ihe4)
++            if (spec > 0) then; vals(11,k) = s% xa(spec,k); else; vals(11,k) = 0.d0; end if
++            spec = s% net_iso(ic12)
++            if (spec > 0) then; vals(12,k) = s% xa(spec,k); else; vals(12,k) = 0.d0; end if
++            spec = s% net_iso(io16)
++            if (spec > 0) then; vals(13,k) = s% xa(spec,k); else; vals(13,k) = 0.d0; end if
++            spec = s% net_iso(ine20)
++            if (spec > 0) then; vals(14,k) = s% xa(spec,k); else; vals(14,k) = 0.d0; end if
++            spec = s% net_iso(isi28)
++            if (spec > 0) then; vals(15,k) = s% xa(spec,k); else; vals(15,k) = 0.d0; end if
++            spec = s% net_iso(ife56)
++            if (spec > 0) then; vals(16,k) = s% xa(spec,k); else; vals(16,k) = 0.d0; end if
++            vals(17,k) = s% ye(k)
++            vals(18,k) = s% abar(k)
++            vals(19,k) = s% gamma1(k)
++            vals(20,k) = s% gradr(k)
++            vals(21,k) = s% gradT(k)
++            vals(22,k) = s% conv_vel(k)
++            vals(23,k) = s% opacity(k)
++            vals(24,k) = s% tau(k)
++            vals(25,k) = s% gradT(k) * 4.d0*s% T(k)**4 * crad / (3.d0*s% Peos(k))
++         end do
++         write(fname,'(A,I0,A)') 'LOGS/profile', number, '.h5'
++         call h5fcreate_f(trim(fname), H5F_ACC_TRUNC_F, fid, ierr)
++         if (ierr /= 0) return
++         ! model_number & star_age scalars
++         dims(1) = 1
++         call h5screate_f(H5S_SCALAR_F, sid, ierr)
++         scalar(1) = dble(s% model_number)
++         call h5dcreate_f(fid, 'model_number', H5T_NATIVE_DOUBLE, sid, did, ierr)
++         call h5dwrite_f(did, H5T_NATIVE_DOUBLE, scalar, dims, ierr)
++         call h5dclose_f(did, ierr)
++         call h5sclose_f(sid, ierr)
++         dims(1) = 1
++         call h5screate_f(H5S_SCALAR_F, sid, ierr)
++         scalar(1) = s% star_age
++         call h5dcreate_f(fid, 'star_age', H5T_NATIVE_DOUBLE, sid, did, ierr)
++         call h5dwrite_f(did, H5T_NATIVE_DOUBLE, scalar, dims, ierr)
++         call h5dclose_f(did, ierr)
++         call h5sclose_f(sid, ierr)
++         ! data_names
++         dims(1) = ncols
++         call h5screate_simple_f(1, dims, sid, ierr)
++         call h5tcopy_f(H5T_NATIVE_CHARACTER, tid, ierr)
++         call h5tset_size_f(tid, 40_hsize_t, ierr)
++         call h5dcreate_f(fid, 'data_names', tid, sid, did, ierr)
++         call h5dwrite_f(did, tid, names, dims, ierr)
++         call h5dclose_f(did, ierr)
++         call h5tclose_f(tid, ierr)
++         call h5sclose_f(sid, ierr)
++         ! data_vals (Fortran shape (25,nz) -> C shape (nz,25))
++         dims(1) = ncols
++         dims(2) = nz
++         call h5screate_simple_f(2, dims, sid, ierr)
++         call h5dcreate_f(fid, 'data_vals', H5T_NATIVE_DOUBLE, sid, did, ierr)
++         call h5dwrite_f(did, H5T_NATIVE_DOUBLE, vals, dims, ierr)
++         call h5dclose_f(did, ierr)
++         call h5sclose_f(sid, ierr)
++         call h5fclose_f(fid, ierr)
++         deallocate(vals)
++      end subroutine write_binary_profile
++
++
+          subroutine extras_after_evolve(id, ierr)
+             integer, intent(in) :: id
+             integer, intent(out) :: ierr
+@@ -355,6 +616,13 @@
+             ierr = 0
+             call star_ptr(id, s, ierr)
+             if (ierr /= 0) return
++            ! final flush of the binary history + close HDF5
++            if (h5_initialized) then
++               call flush_binary_history(ierr)
++               call h5close_f(ierr)
++               h5_initialized = .false.
++               if (allocated(hist_vals)) deallocate(hist_vals)
++            end if
+          end subroutine extras_after_evolve
+ 
+ 

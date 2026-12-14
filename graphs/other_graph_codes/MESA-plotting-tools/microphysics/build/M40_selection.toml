@@ -1,0 +1,44 @@
+last_profile_gap_yr = 0.0
+run = "40m-ours_reduction"
+history_final_model = 13459
+hdf5_profiles = 381
+history_final_age_yr = 4.88801519050442e6
+stride = 1
+zams_cno_99_boundary_Msun = 11.607416312274465
+zams_cno_share = 0.9985722523174237
+
+[last]
+central_logrho = 5.470057731574035
+central_o16 = 0.5961896741877848
+mass_Msun = 36.345313499852104
+model = 13459
+central_h1 = 0.0
+convective_zones = 1103
+central_logT = 9.016975627153997
+central_he4 = 3.3123569440788707e-13
+zones = 2105
+central_c12 = 0.007872259677688688
+central_eps_nuc = 7.873650132707857e7
+age_yr = 4.88801519050442e6
+profile = 381
+gamma1_max = 1.6584343497071814
+gamma1_min = 1.1201058329905322
+central_non_nuc_neu = 5.095678244405609e8
+
+[zams]
+central_logrho = 0.45997532542794195
+central_o16 = 0.009279722411331551
+mass_Msun = 39.98588072973375
+model = 950
+central_h1 = 0.6989605208538581
+convective_zones = 302
+central_logT = 7.596703417617886
+central_he4 = 0.2804895902295277
+zones = 990
+central_c12 = 7.283378059130511e-5
+central_eps_nuc = 249806.65317987156
+age_yr = 22991.862039569573
+profile = 19
+gamma1_max = 1.521480150789954
+gamma1_min = 1.3679555010649151
+central_non_nuc_neu = 0.0003428541385100563
