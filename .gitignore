@@ -44,3 +44,4 @@ _zip_staging/
 /graphs/plots/
 articles/
 **.h5
+graphs/_legacy_code/**
