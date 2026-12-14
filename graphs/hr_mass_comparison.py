@@ -1,7 +1,7 @@
 """HR diagrams comparing the "ours" models across mass.
 
-Two figures are produced: one for the pre-MS (``*_reduction``) runs and one for
-the post-MS (``*_reduction_post``) runs.  Every mass is drawn as its own
+Two figures are produced: one for the PMS (``*_reduction``) runs and one for
+the ZAMS (``*_reduction_post``) runs.  Every mass is drawn as its own
 colour-coded evolutionary track (``log_Teff`` versus ``log_L``) with a matching
 legend entry, so the mass of each line is unambiguous.
 
@@ -17,7 +17,7 @@ Usage
 -----
     uv run hr_mass_comparison.py
     uv run hr_mass_comparison.py --masses 30 50 100
-    uv run hr_mass_comparison.py --phase pre_ms
+    uv run hr_mass_comparison.py --phase PMS
 """
 
 import argparse
@@ -41,12 +41,12 @@ DEFAULT_MASSES = [40, 50, 60, 70, 80, 90, 100]
 
 # phase label -> run-name suffix
 PHASES = {
-    "pre_ms": "ours_reduction",
-    "post_ms": "ours_reduction_post",
+    "PMS": "ours_reduction",
+    "ZAMS": "ours_reduction_post",
 }
 
 # One clearly different colour per mass.  The same mapping is used for both
-# the pre- and post-MS figures, so a colour always means the same mass.
+# the PMS and ZAMS figures, so a colour always means the same mass.
 MASS_COLOURS = {
     30: "#1F77B4",   # blue
     40: "#FF7F0E",   # orange
@@ -151,7 +151,7 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
     if phase not in PHASES:
         raise ValueError(f"unknown phase {phase!r}; choose from {sorted(PHASES)}")
     suffix = PHASES[phase]
-    phase_label = phase.replace("_", "-").replace("ms", "MS")
+    phase_label = phase
 
     fig, ax = plt.subplots(figsize=(8.4, 5.2))
     plotted = 0

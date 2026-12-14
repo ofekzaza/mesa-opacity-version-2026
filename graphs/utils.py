@@ -47,16 +47,16 @@ def plots_base_dir(mass=None, phase=None):
         plotted_results/POR/30m        (mass given, no phase)
         plotted_results                (global figures, mass=None)
 
-    phase strings come from the plotting pipeline ("pre_ms", "post_ms",
+    phase strings come from the plotting pipeline ("PMS", "ZAMS",
     "suite", ...) and map onto the physical PMS/ZAMS levels.
     """
     if mass is None:
         return PLOTS_ROOT
     parts = [PLOTS_ROOT, RESEARCH, f"{mass}m"]
     if phase:
-        if phase.startswith("post_"):
+        if phase.startswith("ZAMS"):
             parts.append("ZAMS")
-        else:  # pre_* and suite runs start on the pre-main-sequence
+        else:  # PMS_* and suite runs start on the pre-main-sequence
             parts.append("PMS")
     return os.path.join(*parts)
 

@@ -24,15 +24,15 @@ from stream import stream_profiles
 
 def _get_phase(name: str) -> str:
     if name.endswith("_post"):
-        return "post_ms"
+        return "ZAMS"
     elif name.endswith("_suite"):
         return "suite"
     elif name.endswith("_post_default"):
-        return "post_ms_default"
+        return "ZAMS_default"
     elif name.endswith("_default"):
-        return "pre_ms_default"
+        return "PMS_default"
     elif name.endswith("_reduction"):
-        return "pre_ms"
+        return "PMS"
     return ""
 
 
@@ -204,7 +204,7 @@ except Exception as e:
 
 # ----------------------------------------------------------------------
 # Cross-mass HR comparison for the "ours" models (30-100 M☉): one figure
-# for the pre-MS runs and one for the post-MS runs.
+# for the PMS runs and one for the ZAMS runs.
 # ----------------------------------------------------------------------
 print("Cross-mass HR comparison for the our models (30-100 M\u2609)")
 if _FOLDER_SUBSTRS:
@@ -218,7 +218,7 @@ else:
 
 # ----------------------------------------------------------------------
 # Cross-mass radius-versus-time comparison for the "ours" models
-# (30-100 M☉): one figure for the pre-MS runs and one for the post-MS runs.
+# (30-100 M☉): one figure for the PMS runs and one for the ZAMS runs.
 # ----------------------------------------------------------------------
 print("Cross-mass radius-time comparison for the our models (30-100 M\u2609)")
 if not _FOLDER_SUBSTRS:

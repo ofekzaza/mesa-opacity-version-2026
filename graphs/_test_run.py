@@ -12,9 +12,9 @@ from stream import stream_profiles
 
 def _get_phase(name: str) -> str:
     if name.endswith("_post"):
-        return "post_ms"
+        return "ZAMS"
     elif name.endswith("_reduction"):
-        return "pre_ms"
+        return "PMS"
     return ""
 
 

@@ -1,6 +1,6 @@
 """Radius-versus-time diagrams comparing the "ours" models across mass.
 
-For each phase (pre-MS and post-MS) two versions are produced: one with a
+For each phase (PMS and ZAMS) two versions are produced: one with a
 logarithmic time axis and one with a linear time axis.  Both use
 ``log(R / R_sun)`` on the radius axis.  Each mass is drawn as its own
 colour-coded track against ``star_age``, using the same colour per mass as the
@@ -10,7 +10,7 @@ Usage
 -----
     uv run radius_time_plot.py
     uv run radius_time_plot.py --masses 30 50 100
-    uv run radius_time_plot.py --phase pre_ms --scale log
+    uv run radius_time_plot.py --phase PMS --scale log
 """
 
 import argparse
@@ -81,7 +81,7 @@ def plot_phase(
     if phase not in PHASES:
         raise ValueError(f"unknown phase {phase!r}; choose from {sorted(PHASES)}")
     suffix = PHASES[phase]
-    phase_label = phase.replace("_", "-").replace("ms", "MS")
+    phase_label = phase
     scale_label = "log time" if log_scale else "linear time"
     scale_suffix = "log" if log_scale else "linear"
 
