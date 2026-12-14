@@ -138,11 +138,12 @@ def plot(
     plotstyle.legend()
     plt.tight_layout()
 
-    os.makedirs(os.path.join(utils.plots_base_dir(mass, phase), f"plot{mass}m{phase_suffix}"), exist_ok=True)
-    out_path = (
-        f"{utils.plots_base_dir(mass, phase)}/plot{mass}m{phase_suffix}/"
-        f"Mass_{mass}_{y_axis}_vs_{x_axis}.png"
+    out_dir = os.path.join(
+        utils.plots_base_dir(mass, phase),
+        f"plot{mass}m{phase_suffix}", "general",
     )
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, f"{y_axis}_vs_{x_axis}.png")
     plotstyle.save_figure(plt.gcf(), out_path)
 
 

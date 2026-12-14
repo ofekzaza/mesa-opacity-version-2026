@@ -220,8 +220,7 @@ names = [
     # "supereduction_a=2",
     # "ours_interval_40",
     # "supereduction_a=5",
-    "ours",
-    "ours_reduction",
+    "POR",
 ]
 
 #'supereduction_a=5' empty it doesnt run

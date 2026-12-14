@@ -14,11 +14,11 @@ names = [
     # "ours_interval_5",
     # "ours_interval_10",
     "normal",
-    "ours",
+    "POR",
     "mlt++",
-    "supereduction_a=2",
+    "SAR_2",
     # "ours_interval_40",
-    # "supereduction_a=5",
+    # "SAR_5",
 ]
 #'supereduction_a=5' empty it doesnt run
 # Initialize the plot

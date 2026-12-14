@@ -365,7 +365,10 @@ class KippenhahnCollector:
             return
 
         phase_suffix = f"_{phase}" if phase else ""
-        out_dir = os.path.join(utils.plots_base_dir(mass, phase), f"plot{mass}m{phase_suffix}")
+        out_dir = os.path.join(
+            utils.plots_base_dir(mass, phase),
+            f"plot{mass}m{phase_suffix}", "kippenhahn",
+        )
         os.makedirs(out_dir, exist_ok=True)
 
         # Sort by model number (the natural time ordering in the profiles).
@@ -519,7 +522,7 @@ class KippenhahnCollector:
             log_x=True,
             invert_x=True,
             y_lim=y_lim,
-            out_path=f"{out_dir}/KIPPENHAHN_{mass}_{name}_vs_mass_xstar_age.png",
+            out_path=f"{out_dir}/{name}_vs_mass_xstar_age.png",
         )
 
     # ------------------------------------------------------------------
@@ -1554,7 +1557,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Make Kippenhahn diagrams.")
     parser.add_argument("mass", type=int, help="stellar mass, e.g. 10")
-    parser.add_argument("name", help="run folder suffix, e.g. ours_reduction")
+    parser.add_argument("name", help="run folder suffix, e.g. ours")
     parser.add_argument("--phase", default="", help="phase suffix used in the output folder")
     args = parser.parse_args()
     plot(args.mass, args.name, phase=args.phase)

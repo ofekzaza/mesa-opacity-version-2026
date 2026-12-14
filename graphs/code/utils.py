@@ -3,14 +3,17 @@ import os
 import matplotlib as mpl
 import plotstyle
 
-# The repo root is the parent of this graphs/ package.  All data and output
-# paths are anchored here so the scripts work no matter which working
-# directory they are launched from.
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The repo root is three levels up from this file (graphs/code/utils.py).
+# All data paths are anchored here so the scripts work no matter which
+# working directory they are launched from.
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# graphs/ — parent of this code/ package.
+_GRAPHS_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 RESEARCH = "POR"  # current research label (top level under runs/)
 RUNS_ROOT = os.path.join(PROJECT_ROOT, "runs", RESEARCH)
-PLOTS_ROOT = os.path.join(PROJECT_ROOT, "plotted_results")
+PLOTS_ROOT = os.path.join(_GRAPHS_ROOT, "plots")
 
 # MESA phase_of_evolution codes -> (short label, colour, marker, alpha, size).
 # Codes 1-13 per star_data/public/star_data_def.inc (MESA 26.4.1):
@@ -43,9 +46,9 @@ OURS_NAME = "POR"
 def plots_base_dir(mass=None, phase=None):
     """Output directory for a run's graphs, mirroring the runs layout:
 
-        plotted_results/POR/30m/ZAMS   (mass + phase given)
-        plotted_results/POR/30m        (mass given, no phase)
-        plotted_results                (global figures, mass=None)
+        graphs/plots/POR/30m/ZAMS   (mass + phase given)
+        graphs/plots/POR/30m        (mass given, no phase)
+        graphs/plots                (global figures, mass=None)
 
     phase strings come from the plotting pipeline ("PMS", "ZAMS",
     "suite", ...) and map onto the physical PMS/ZAMS levels.
@@ -61,25 +64,41 @@ def plots_base_dir(mass=None, phase=None):
     return os.path.join(*parts)
 
 
+# Model-variant aliases (old folder tokens -> current names).
+_ALIASES = (
+    ("supereduction_a=2", "SAR_2"),
+    ("supereduction_a=5", "SAR_5"),
+    ("ours", "POR"),
+)
+
+
+def _canonical(name: str) -> str:
+    name = name.replace("_post", "").replace("_reduction", "")
+    for old, new in _ALIASES:
+        name = name.replace(old, new)
+    return name
+
+
 def run_dir(mass: int | str, name: str) -> str:
     """Path to a run folder under the nested layout, e.g.
 
-        runs/POR/30m/PMS/ours_reduction
+        runs/POR/30m/PMS/POR
 
     The PMS/ZAMS level is chosen by where the folder actually lives.
-    Legacy names that still carry a ``_post`` suffix are accepted: after
-    the ZAMS reorg the phase lives in the folder name, not the suffix.
+    Legacy names are accepted and canonicalized: ``_post`` (the old ZAMS
+    marker, now encoded in the folder location), ``_reduction`` (redundant,
+    since every run folder carries it) and the model-variant aliases
+    (``ours`` -> ``POR``, ``supereduction_a=2`` -> ``SAR_2``, ...).
     """
     base = os.path.join(RUNS_ROOT, f"{mass}m")
-    for phase in ("PMS", "ZAMS"):
-        p = os.path.join(base, phase, name)
-        if os.path.isdir(p):
-            return p
-    canon = name.replace("_post", "")
-    if canon != name:
-        p = os.path.join(base, "ZAMS", canon)
-        if os.path.isdir(p):
-            return p
+    canon = _canonical(name)
+    # Names that meant post-MS prefer the ZAMS level; everything else PMS.
+    phases = ("ZAMS", "PMS") if "_post" in name else ("PMS", "ZAMS")
+    for candidate in (canon, name):
+        for phase in phases:
+            p = os.path.join(base, phase, candidate)
+            if os.path.isdir(p):
+                return p
     return os.path.join(base, name)  # fallback (shouldn't happen)
 SUPEREDUCTION_NAME = "SAR"
 

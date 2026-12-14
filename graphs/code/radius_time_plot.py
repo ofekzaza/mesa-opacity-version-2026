@@ -1,4 +1,4 @@
-"""Radius-versus-time diagrams comparing the "ours" models across mass.
+"""Radius-versus-time diagrams comparing the POR models across mass.
 
 For each phase (PMS and ZAMS) two versions are produced: one with a
 logarithmic time axis and one with a linear time axis.  Both use
@@ -165,10 +165,10 @@ def plot_phase(
         )
     fig.tight_layout(rect=[0, 0, 0.84, 1])
 
-    out_dir = out_dir or f"{utils.PLOTS_ROOT}/radius_time"
+    out_dir = out_dir or os.path.join(utils.PLOTS_ROOT, utils.RESEARCH, "radius_time")
     os.makedirs(out_dir, exist_ok=True)
     out_path = (
-        f"{out_dir}/RADIUS_ours_masses_{min(masses)}-{max(masses)}m_{phase}"
+        f"{out_dir}/RADIUS_POR_masses_{min(masses)}-{max(masses)}m_{phase}"
         f"_{scale_suffix}.png"
     )
     plotstyle.save_figure(fig, out_path, bbox_inches=None)
@@ -210,7 +210,7 @@ def main(argv=None) -> int:
     )
     parser.add_argument(
         "--out-dir", default="",
-        help=f"output directory (default: {utils.PLOTS_ROOT}/radius_time)",
+        help=f"output directory (default: {utils.PLOTS_ROOT}/POR/radius_time)",
     )
     args = parser.parse_args(argv)
 

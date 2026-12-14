@@ -11,47 +11,45 @@ from stream import stream_profiles
 
 
 def _get_phase(name: str) -> str:
-    if name.endswith("_post"):
+    if "_post" in name:
         return "ZAMS"
-    elif name.endswith("_reduction"):
-        return "PMS"
-    return ""
+    return "PMS"
 
 
 folders_for_graphs = {
     10: [
-        "ours_reduction",
-        "ours_reduction_post",
-        "supereduction_a=2_reduction",
-        "supereduction_a=2_reduction_post",
+        "POR",
+        "POR_post",
+        "SAR_2",
+        "SAR_2_post",
     ],
     20: [
-        "ours_reduction",
-        "ours_reduction_post",
-        "supereduction_a=2_reduction",
-        "supereduction_a=2_reduction_post",
+        "POR",
+        "POR_post",
+        "SAR_2",
+        "SAR_2_post",
     ],
     30: [
-        "ours_reduction",
-        "ours_reduction_post",
-        "supereduction_a=2_reduction",
-        "supereduction_a=2_reduction_post",
-        "mlt++_reduction",
-        "mlt++_reduction_post",
-        "normal_reduction",
-        "normal_reduction_post",
+        "POR",
+        "POR_post",
+        "SAR_2",
+        "SAR_2_post",
+        "mlt++",
+        "mlt++_post",
+        "normal",
+        "normal_post",
     ],
     40: [
-        "ours_reduction",
-        "ours_reduction_post",
-        "supereduction_a=2_reduction",
-        "supereduction_a=2_reduction_post",
+        "POR",
+        "POR_post",
+        "SAR_2",
+        "SAR_2_post",
     ],
     50: [
-        "ours_reduction",
-        "ours_reduction_post",
-        "supereduction_a=2_reduction",
-        "supereduction_a=2_reduction_post",
+        "POR",
+        "POR_post",
+        "SAR_2",
+        "SAR_2_post",
     ],
 }
 
@@ -114,7 +112,7 @@ for mass, names in folders_for_graphs.items():
         logs_path = f"{utils.run_dir(mass, name)}/LOGS"
         phase_suffix = f"_{phase}" if phase else ""
 
-        if "ours" in name:
+        if "POR" in name:
             hm_value_axes = ["extra_opacity_factor", "logT", "L_div_Ledd_effective"]
             hm_normalize_map = {
                 "extra_opacity_factor": True,

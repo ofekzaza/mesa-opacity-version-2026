@@ -128,7 +128,12 @@ class CompositionEvolutionCollector:
     def render(self, mass: int, name: str, phase: str = "") -> None:
         if not self.model_numbers:
             return
-        out_dir = os.path.join(utils.plots_base_dir(mass, phase), f"plot{mass}m_material_composition{'_' + phase if phase else ''}")
+        out_dir = os.path.join(
+            utils.plots_base_dir(mass, phase),
+            f"plot{mass}m{'_' + phase if phase else ''}",
+            "material_composition",
+            utils._canonical(name),
+        )
         os.makedirs(out_dir, exist_ok=True)
         _plot_abundance_evolution_from_data(
             self.model_numbers,
@@ -165,7 +170,7 @@ def _plot_abundance_vs_logr(prof, mass: int, name: str, phase: str, out_dir: str
         _setup_ax(ax)
         _finalize_ax(ax)
     plt.tight_layout()
-    out_path = f"{out_dir}/Mass_{mass}_{name}_abundance_vs_logR.png"
+    out_path = f"{out_dir}/abundance_vs_logR.png"
     plotstyle.save_figure(fig, out_path)
     print(f"Saved: {out_path}")
 
@@ -189,7 +194,7 @@ def _plot_abundance_vs_logrho(prof, mass: int, name: str, phase: str, out_dir: s
         _setup_ax(ax)
         _finalize_ax(ax)
     plt.tight_layout()
-    out_path = f"{out_dir}/Mass_{mass}_{name}_abundance_vs_logRho.png"
+    out_path = f"{out_dir}/abundance_vs_logRho.png"
     plotstyle.save_figure(fig, out_path)
     print(f"Saved: {out_path}")
 
@@ -243,7 +248,7 @@ def _plot_abundance_evolution_from_data(
         sec_ax.set_xlabel("Star Age", fontsize=8)
 
     plt.tight_layout()
-    out_path = f"{out_dir}/Mass_{mass}_{name}_abundance_evolution.png"
+    out_path = f"{out_dir}/abundance_evolution.png"
     plotstyle.save_figure(fig, out_path)
     print(f"Saved: {out_path}")
 
@@ -264,7 +269,12 @@ def load_last_profile(mass: int, name: str) -> "mr.MesaData | None":
 
 def plot_snapshots(prof, mass: int, name: str, phase: str = "") -> None:
     """Render abundance-vs-logR and abundance-vs-logRho from a pre-loaded profile."""
-    out_dir = os.path.join(utils.plots_base_dir(mass, phase), f"plot{mass}m_material_composition{'_' + phase if phase else ''}")
+    out_dir = os.path.join(
+        utils.plots_base_dir(mass, phase),
+        f"plot{mass}m{'_' + phase if phase else ''}",
+        "material_composition",
+        utils._canonical(name),
+    )
     os.makedirs(out_dir, exist_ok=True)
     _plot_abundance_vs_logr(prof, mass, name, phase, out_dir)
     _plot_abundance_vs_logrho(prof, mass, name, phase, out_dir)
@@ -294,5 +304,5 @@ def plot_all(mass: int, names: list[str]) -> None:
 
 if __name__ == "__main__":
     for mass in [80]:
-        names = ["ours", "ours_reduction"]
+        names = ["POR"]
         plot_all(mass, names)

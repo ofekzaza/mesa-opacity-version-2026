@@ -17,12 +17,10 @@ NAMES = [
     # "ours_interval_5",
     # "ours_interval_10",
     # "normal",
-    "ours",
-    "ours_reduction",
+    "POR",
     # "mlt++",
-    "supereduction_a=2",
-    # "supereduction_a=2_post",
-    "supereduction_a=2_reduction",
+    "SAR_2",
+    # "SAR_2_post",
     # "help",
     # "ours_interval_40",
     # "supereduction_a=5",
@@ -42,7 +40,7 @@ def plot_hr_diagram(mass: int, names: list[str], phase: str = ""):
     fig, ax = plt.subplots(figsize=(7.0, 5.0))
 
     # If every plotted run shares a trait, drop the redundant suffix word.
-    all_winds = all("_reduction" in n for n in names)
+    all_winds = all("" in n for n in names)
     all_post = all(n.endswith("_post") for n in names)
     all_suite = all(n.endswith("_suite") for n in names)
 
@@ -83,11 +81,12 @@ def plot_hr_diagram(mass: int, names: list[str], phase: str = ""):
     plotstyle.legend(ax, fontsize=8)
 
     # Save the plot
-    os.makedirs(os.path.join(utils.plots_base_dir(mass, phase), f"plot{mass}m{phase_suffix}"), exist_ok=True)
-    out_path = (
-        f"{utils.plots_base_dir(mass, phase)}/plot{mass}m{phase_suffix}/"
-        f"mass_{mass}_hr_diagram_comparison.png"
+    out_dir = os.path.join(
+        utils.plots_base_dir(mass, phase),
+        f"plot{mass}m{phase_suffix}", "general",
     )
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, "hr_diagram_comparison.png")
     plotstyle.save_figure(fig, out_path)
 
 

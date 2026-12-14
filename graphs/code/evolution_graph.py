@@ -378,12 +378,15 @@ def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
     plotstyle.legend()
     plt.tight_layout()
 
-    out_dir = os.path.join(utils.plots_base_dir(mass, phase), f"plot{mass}m{phase_suffix}")
+    out_dir = os.path.join(
+        utils.plots_base_dir(mass, phase),
+        f"plot{mass}m{phase_suffix}", "general",
+    )
     os.makedirs(out_dir, exist_ok=True)
     plotstyle.save_figure(
-        plt.gcf(), f"{out_dir}/Mass_{mass}_{y_axis}_vs_time.png"
+        plt.gcf(), f"{out_dir}/{y_axis}_vs_time.png"
     )
-    print(f"    Saved: {out_dir}/Mass_{mass}_{y_axis}_vs_time.png")
+    print(f"    Saved: {out_dir}/{y_axis}_vs_time.png")
 
 
 def plot_percentages(mass: int, names: list[str], phase: str = ""):
@@ -399,7 +402,7 @@ def plot_percentages(mass: int, names: list[str], phase: str = ""):
     mass_initial = None
 
     for name in names:
-        if "ours" not in name:
+        if "POR" not in name:
             continue
         try:
             history = mr.MesaData(f"{utils.run_dir(mass, name)}/LOGS/history.data")
@@ -461,9 +464,12 @@ def plot_percentages(mass: int, names: list[str], phase: str = ""):
     )
     plt.tight_layout()
 
-    out_dir = os.path.join(utils.plots_base_dir(mass, phase), f"plot{mass}m{phase_suffix}")
+    out_dir = os.path.join(
+        utils.plots_base_dir(mass, phase),
+        f"plot{mass}m{phase_suffix}", "general",
+    )
     os.makedirs(out_dir, exist_ok=True)
-    out_path = f"{out_dir}/Mass_{mass}_H_and_mass_percent_vs_time.png"
+    out_path = f"{out_dir}/H_and_mass_percent_vs_time.png"
     plotstyle.save_figure(plt.gcf(), out_path)
     print(f"    Saved: {out_path}")
 
@@ -540,7 +546,7 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
     mass_initial = None
 
     for name in names:
-        if "ours" not in name:
+        if "POR" not in name:
             continue
         try:
             history = mr.MesaData(f"{utils.run_dir(mass, name)}/LOGS/history.data")
@@ -616,7 +622,10 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
         print("    taus: nothing to plot")
         return
 
-    out_dir = os.path.join(utils.plots_base_dir(mass, phase), f"plot{mass}m{phase_suffix}")
+    out_dir = os.path.join(
+        utils.plots_base_dir(mass, phase),
+        f"plot{mass}m{phase_suffix}", "general",
+    )
     os.makedirs(out_dir, exist_ok=True)
 
     # Original version: star time to live.
@@ -626,7 +635,7 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
         x=x_time,
         series=data["series"],
         xlabel="Star Time To Live (years)",
-        out_path=f"{out_dir}/Mass_{mass}_tau_M_H_HT_vs_time.png",
+        out_path=f"{out_dir}/tau_M_H_HT_vs_time.png",
         invert_x=True,
         mass_initial=mass_initial,
     )
@@ -645,7 +654,7 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
             x=x_model,
             series=series_model,
             xlabel="Model Number\n(Star Age in years)",
-            out_path=f"{out_dir}/Mass_{mass}_tau_M_H_HT_vs_model_number.png",
+            out_path=f"{out_dir}/tau_M_H_HT_vs_model_number.png",
             invert_x=False,
             mass_initial=mass_initial,
             secondary_age=age_model,

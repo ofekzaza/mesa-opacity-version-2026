@@ -1,7 +1,7 @@
-"""HR diagrams comparing the "ours" models across mass.
+"""HR diagrams comparing the POR models across mass.
 
-Two figures are produced: one for the PMS (``*_reduction``) runs and one for
-the ZAMS (``*_reduction_post``) runs.  Every mass is drawn as its own
+Two figures are produced: one for the PMS (``ours``) runs and one for
+the ZAMS (``ours_post``) runs.  Every mass is drawn as its own
 colour-coded evolutionary track (``log_Teff`` versus ``log_L``) with a matching
 legend entry, so the mass of each line is unambiguous.
 
@@ -41,8 +41,8 @@ DEFAULT_MASSES = [40, 50, 60, 70, 80, 90, 100]
 
 # phase label -> run-name suffix
 PHASES = {
-    "PMS": "ours_reduction",
-    "ZAMS": "ours_reduction_post",
+    "PMS": "POR",
+    "ZAMS": "POR_post",
 }
 
 # One clearly different colour per mass.  The same mapping is used for both
@@ -247,10 +247,10 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
         )
     fig.tight_layout(rect=[0, 0, 0.84, 1])
 
-    out_dir = out_dir or f"{utils.PLOTS_ROOT}/hr_mass_comparison"
+    out_dir = out_dir or os.path.join(utils.PLOTS_ROOT, utils.RESEARCH, "hr_mass_comparison")
     os.makedirs(out_dir, exist_ok=True)
     out_path = (
-        f"{out_dir}/HR_ours_masses_{min(masses)}-{max(masses)}m_{phase}.png"
+        f"{out_dir}/HR_POR_masses_{min(masses)}-{max(masses)}m_{phase}.png"
     )
     plotstyle.save_figure(fig, out_path, bbox_inches=None)
     print(f"    Saved: {out_path}")
@@ -282,7 +282,7 @@ def main(argv=None) -> int:
     )
     parser.add_argument(
         "--out-dir", default="",
-        help=f"output directory (default: {utils.PLOTS_ROOT}/hr_mass_comparison)",
+        help=f"output directory (default: {utils.PLOTS_ROOT}/POR/hr_mass_comparison)",
     )
     args = parser.parse_args(argv)
 

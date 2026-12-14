@@ -31,11 +31,11 @@ import matplotlib.pyplot as plt
 # Canonical colours per model-variant base name.  Keys are the folder-name
 # prefixes after stripping _reduction/_post/_suite/_default suffixes.
 MODEL_COLORS = {
-    "ours": "#1F77B4",               # blue
-    "mlt++": "#2CA02C",              # green
-    "supereduction_a=2": "#FF7F0E",  # orange
-    "supereduction_a=5": "#D62728",  # red
-    "normal": "#7F7F7F",             # gray
+    "POR": "#1F77B4",               # blue
+    "mlt++": "#2CA02C",             # green
+    "SAR_2": "#FF7F0E",             # orange
+    "SAR_5": "#D62728",             # red
+    "normal": "#7F7F7F",            # gray
 }
 
 

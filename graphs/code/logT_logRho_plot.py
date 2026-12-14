@@ -418,11 +418,12 @@ def plot(mass: int, names: list[str], phase: str = "",
     ax.figure.canvas.draw()
     _add_labels(ax, curves)
 
-    os.makedirs(os.path.join(utils.plots_base_dir(mass, phase), f"plot{mass}m{phase_suffix}"), exist_ok=True)
-    out_path = (
-        f"{utils.plots_base_dir(mass, phase)}/plot{mass}m{phase_suffix}/"
-        f"Mass_{mass}_logT_vs_logRho.png"
+    out_dir = os.path.join(
+        utils.plots_base_dir(mass, phase),
+        f"plot{mass}m{phase_suffix}",
     )
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, "logT_vs_logRho.png")
     # Standard (non-tight) bbox: the annotation placement in this figure uses
     # figure-pixel coordinates at 300 dpi, which inflates a tight bbox for
     # the vector output (graph ends up in a corner of a mostly-white page).

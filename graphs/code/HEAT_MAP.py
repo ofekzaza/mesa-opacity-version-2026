@@ -53,7 +53,10 @@ class HeatMapCollector:
         if normalize_map is None:
             normalize_map = {}
         phase_suffix = f"_{phase}" if phase else ""
-        os.makedirs(os.path.join(utils.plots_base_dir(mass, phase), f"plot{mass}m{phase_suffix}"), exist_ok=True)
+        os.makedirs(os.path.join(
+            utils.plots_base_dir(mass, phase),
+            f"plot{mass}m{phase_suffix}", "heatmap",
+        ), exist_ok=True)
         model_numbers = np.array(self.model_numbers)
         star_ages = np.array(self.star_ages)
         for va in self.value_axes:
@@ -264,9 +267,13 @@ def _draw_heatmap(
     plt.ylabel(utils.format_axis_label(y_axis, y_units))
     plt.tight_layout()
     plot_phase = phase_suffix[1:] if phase_suffix else ""
-    out_path = (
-        f"{utils.plots_base_dir(mass, plot_phase)}/plot{mass}m{phase_suffix}/"
-        f"HEATMAP_{mass}_{name}_{value_axis}_vs_{y_axis}{file_suffix}.png"
+    out_dir = os.path.join(
+        utils.plots_base_dir(mass, plot_phase),
+        f"plot{mass}m{phase_suffix}", "heatmap",
+    )
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(
+        out_dir, f"{name}_{value_axis}_vs_{y_axis}{file_suffix}.png"
     )
     plotstyle.save_figure(plt.gcf(), out_path)
     print(f"    Saved: {out_path}")
