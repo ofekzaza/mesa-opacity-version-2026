@@ -10,7 +10,7 @@
 #                  and the plots newly produced in this invocation.
 #
 # The archive preserves each file's path relative to the git root
-# (e.g. runs/POR/30m/PMS/POR_cold/LOGS/...), so unzipping it on another
+# (e.g. runs/POR/30m/cold/PMS/POR/LOGS/...), so unzipping it on another
 # machine/server lays everything out in the same tree.
 #
 # --resume: continue a previous (possibly interrupted) pipeline from where
@@ -47,7 +47,9 @@ Arguments:
 Options:
   -m, --mass SPEC      Mass filter: comma-separated values or ranges, e.g.
                        "60", "10-100", "10-100,1.1".
-  -t, --type LIST      Comma-separated run-folder names (model type), e.g.
+  -M, --model LIST     Comma-separated models (the level between mass and
+                       PMS/ZAMS), e.g. "base", "cold,memtest".
+  -t, --type LIST      Comma-separated run-folder names (the scheme), e.g.
                        "POR,SAR_2".
   -l, --like STR       Substring filter on the folder path (repeatable,
                        comma-separated; any match passes).
@@ -73,6 +75,11 @@ while [ $# -gt 0 ]; do
         -m|--mass)
             [ $# -ge 2 ] || { echo "run_pipeline.sh: $1 needs a value" >&2; exit 2; }
             FWD_ARGS+=("-m" "$2")
+            shift 2
+            ;;
+        -M|--model)
+            [ $# -ge 2 ] || { echo "run_pipeline.sh: $1 needs a value" >&2; exit 2; }
+            FWD_ARGS+=("-M" "$2")
             shift 2
             ;;
         -t|--type)
@@ -161,7 +168,8 @@ else
     if [ -f "$ROOT/run_log.txt" ]; then
         START_LOG_LINES=$(wc -l < "$ROOT/run_log.txt")
     fi
-    save_state
+    # The state is saved below, after the dry-run exit, so a preview never
+    # overwrites the state an interrupted campaign needs for --resume.
 fi
 
 START_DATE=$(date "+%Y-%m-%d %H:%M:%S")
@@ -192,6 +200,9 @@ if [ "$WRAP_DRY" -eq 1 ]; then
     fi
     exit 0
 fi
+
+# A new campaign: record it so --resume can continue it.
+[ "$RESUME" -eq 1 ] || save_state
 
 # ---------------------------------------------------------------------------
 # Step 1: run (fresh: run.sh / resume: skip completed + rerun from photos)

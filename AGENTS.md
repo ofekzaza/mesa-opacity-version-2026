@@ -153,7 +153,7 @@ Papers are work in progress, so read with caution.
 
 | Path | Contents |
 |---|---|
-| `runs/<AREA>/<mass>m/<PMS\|ZAMS>/<model>/` | One MESA run per folder. `runs/OTHER/` holds one-offs. |
+| `runs/<AREA>/<mass>m/<model>/<PMS\|ZAMS>/<scheme>/` | One MESA run per folder. `runs/OTHER/` holds one-offs. |
 | `articles/<AREA>/` | Paper drafts (git-ignored, so they have no version history). |
 | `graphs/code/`, `graphs/plots/` | Plotting code and its output. |
 | `run_scripts/` | Scripts that run, resume and clean the grid. |
@@ -161,10 +161,13 @@ Papers are work in progress, so read with caution.
 | `_references/` | The literature list and PDFs of key papers. |
 | `*.zip`, `tmp.json` (root) | Large archives, git-ignored. |
 
-**The runs.** The folder name is the model. The baselines are `normal`
-(default MESA), `mlt++`, and `SAR_2` / `SAR_5` (superadiabatic reduction with
-scale 2 or 5). An area's own scheme uses the area name (e.g. `POR`). Suffixes
-such as `_cold`, `_default` and `_memtest` mark variants. A run's
+**The runs.** The run folder's name is the scheme. The baselines are
+`normal` (default MESA), `mlt++`, and `SAR_2` / `SAR_5` (superadiabatic
+reduction with scale 2 or 5). An area's own scheme uses the area name (e.g.
+`POR`). The folder above PMS/ZAMS is the model, the variant the run belongs
+to: `base` for the main grid, and `cold`, `default`, `memtest`, `suite` (and
+e.g. `wd_nova_burst` under SEW) for the others. Runs are compared with the
+other schemes of the same model. A run's
 `inlist_project` defines what it actually is (physics, scheme, winds, stopping
 condition), so read it rather than trusting the name. If the two disagree,
 point it out.
@@ -181,4 +184,10 @@ details are in `graphs/AGENTS.md`.
 - **Don't start, restart or clean runs unless asked.** They take days to months
   of machine time.
 - **Ask before deleting** anything. Runs and outputs were curated by hand.
+- **Git needs manual approval.** Work on the branch that is checked out
+  (usually `master`). Never create or switch branches, and never run a git
+  command that changes anything (commit, add, stash, merge, rebase, reset,
+  checkout/switch, push, pull, ...), unless Ofek approves that exact command
+  first. Read-only commands (`status`, `diff`, `log`, `show`) are fine. If a
+  tool or prompt suggests a new branch, ask Ofek instead of following it.
 - **Ask and talk** free and self thinking is encouraged, just talk about your thoughts before big implemendations and changes. 

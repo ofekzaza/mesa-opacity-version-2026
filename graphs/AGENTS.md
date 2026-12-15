@@ -7,19 +7,20 @@ research, the layout and how runs are named.
 
 | Path | Contents |
 |---|---|
-| `graphs/code/main.py` | The entry point. It takes the same filters as `run.sh` (area, `-m`, `-t`, `-l`, `-n`); see its `--help`. |
+| `graphs/code/main.py` | The entry point. It takes the same filters as `run.sh` (area, `-m`, `-M`, `-t`, `-l`, `-n`); see its `--help`. |
 | `graphs/code/<plot>.py` | One module per plot. Some also run on their own. |
 | `graphs/code/plotstyle.py` | Shared style (model colors and the like). Change the style here, not in each plot. |
 | `graphs/code/utils.py` | Paths, run lookup, naming. |
-| `graphs/plots/<AREA>/<mass>m/<PMS\|ZAMS>/` | Output, laid out like `runs/` (git-ignored). |
+| `graphs/plots/<AREA>/<mass>m/<model>/<PMS\|ZAMS>/` | Output, laid out like `runs/` (git-ignored). |
 | `graphs/_legacy_code/` | The old Julia pipeline, superseded. |
 
 Python 3.12 via `uv`: set up with `uv sync`, run with `uv run <script>`. Plots
 use the headless `Agg` backend.
 
-**Known limitation:** `utils.py` still fixes the area to POR
-(`RESEARCH = "POR"`) for run lookup and output folders. A new area such as SEW
-will need that generalized.
+**Run lookup.** The plot modules find a run with `utils.run_dir(mass, name)`
+and know nothing about the folder layout. `main.py` sets the area, model and
+phase of each group with `utils.run_group(...)`. Run on their own, the modules
+default to POR, the `base` model, and PMS before ZAMS.
 
 ## Reading the data
 
@@ -39,10 +40,10 @@ will need that generalized.
 
 Most of the grid's logs are on this machine, so develop and test plots locally.
 
-- **Usually test on the fast 10 M☉ runs** (`-m 10`). Their logs are small and
+- **Usually test on the fast PMS 10 M☉ runs** (`-m 10 -like PMS`). Their logs are small and
   quick to plot.
 - **Sometimes the 10 M☉ runs don't show what the plot is about.** Then test on
-  a run that does, such as `runs/POR/20m/PMS/POR_suite` or another run chosen
+  a run that does, such as `runs/POR/20m/suite/PMS/POR` or another run chosen
   by what its data contains.
 - **Check the data first.** Some folders hold only one or two log files
   (failed or unfinished runs).

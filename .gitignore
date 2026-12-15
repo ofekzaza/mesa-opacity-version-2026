@@ -46,3 +46,4 @@ _zip_staging/
 articles/
 **.h5
 graphs/_legacy_code/**
+rerun_from_photo_log.txt

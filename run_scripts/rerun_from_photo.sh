@@ -1,7 +1,8 @@
 #!/bin/bash
 # Rerun runs from their last photo: recompile with ./mk, then resume with
 # ./re from the newest photo. Afterwards, verify every folder has non-empty
-# photos. Works with the nested run tree runs/<research>/<mass>m/<PMS|ZAMS>/<folder>.
+# photos. Works with the nested run tree
+# runs/<research>/<mass>m/<model>/<PMS|ZAMS>/<folder>.
 #
 # Usage:
 #   ./rerun_from_photo.sh                          # all folders except 300 M☉
@@ -9,7 +10,8 @@
 #   ./rerun_from_photo.sh -m 10-100                # only masses 10..100 M☉
 #   ./rerun_from_photo.sh --like cold              # only cold runs
 #   ./rerun_from_photo.sh -m 30 -t POR             # combined filters
-#   ./rerun_from_photo.sh --from runs/POR/30m/PMS/POR_cold  # resume at folder
+#   ./rerun_from_photo.sh -M cold                  # only the "cold" model
+#   ./rerun_from_photo.sh --from runs/POR/30m/cold/PMS/POR  # resume at folder
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -23,6 +25,7 @@ LOG_FILE="$ROOT/rerun_from_photo_log.txt"
 MASS_FILTER=""
 RESEARCH_NAMES=()
 TYPE_NAMES=()
+MODEL_NAMES=()
 LIKE_PATTERNS=()
 SKIP_FILES=()
 START_AT=""
@@ -43,7 +46,9 @@ Arguments:
 Options:
   -m, --mass SPEC      Mass filter: comma-separated values or ranges, e.g.
                        "60", "10-100", "10-100,1.1".
-  -t, --type LIST      Comma-separated run-folder names (model type), e.g.
+  -M, --model LIST     Comma-separated models (the level between mass and
+                       PMS/ZAMS), e.g. "base", "cold,memtest".
+  -t, --type LIST      Comma-separated run-folder names (the scheme), e.g.
                        "POR,SAR_2".
   -l, --like STR       Substring filter on the folder path (repeatable,
                        comma-separated; any match passes).
@@ -51,7 +56,10 @@ Options:
                        per line).  Repeatable.
   -n, --dry-run        Only print the folders that would be processed.
   --from FOLDER        Resume the (filtered) sequence starting at FOLDER — a
-                       full run path or a folder basename.
+                       run path (absolute or relative to the repo root, e.g.
+                       runs/POR/30m/cold/PMS/POR).  A bare folder name also
+                       works, but names repeat across models and phases, so
+                       it picks the first match.
   -h, --help           Show this help.
 EOF
 }
@@ -65,6 +73,12 @@ while [ $# -gt 0 ]; do
         -m|--mass)
             [ $# -ge 2 ] || { echo "rerun_from_photo.sh: $1 needs a value" >&2; exit 2; }
             MASS_FILTER="$2"
+            shift 2
+            ;;
+        -M|--model)
+            [ $# -ge 2 ] || { echo "rerun_from_photo.sh: $1 needs a value" >&2; exit 2; }
+            IFS=',' read -ra _models <<< "$2"
+            MODEL_NAMES+=("${_models[@]}")
             shift 2
             ;;
         -t|--type)
@@ -109,7 +123,7 @@ done
 # ---------------------------------------------------------------------------
 mass_of_dir() {
     local d="$1" mass_dir
-    mass_dir=$(basename "$(dirname "$(dirname "$d")")")
+    mass_dir=$(basename "$(dirname "$(dirname "$(dirname "$d")")")")
     printf '%s' "${mass_dir%m}"
 }
 
@@ -143,6 +157,18 @@ type_selected() {
     return 1
 }
 
+# model_selected <run-dir>: true if the folder's model (the level between
+# mass and PMS/ZAMS) passed the model filter (no filter -> everything).
+model_selected() {
+    local model t
+    [ ${#MODEL_NAMES[@]} -eq 0 ] && return 0
+    model=$(basename "$(dirname "$(dirname "$1")")")
+    for t in "${MODEL_NAMES[@]}"; do
+        [ "$model" = "$t" ] && return 0
+    done
+    return 1
+}
+
 like_matches() {
     local dir="$1" pat
     [ ${#LIKE_PATTERNS[@]} -eq 0 ] && return 0
@@ -157,7 +183,7 @@ like_matches() {
 research_selected() {
     local dir="$1" res
     [ ${#RESEARCH_NAMES[@]} -eq 0 ] && return 0
-    res=$(basename "$(dirname "$(dirname "$(dirname "$dir")")")")
+    res=$(basename "$(dirname "$(dirname "$(dirname "$(dirname "$dir")")")")")
     for r in "${RESEARCH_NAMES[@]}"; do
         [ "$res" = "$r" ] && return 0
     done
@@ -174,7 +200,12 @@ for _sf in "${SKIP_FILES[@]}"; do
     done < "$_sf"
 done
 
-mapfile -t ALL_DIRS < <(find "$RUNS_ROOT" -mindepth 4 -maxdepth 4 -type d 2>/dev/null | grep -v '/300m/' | sort)
+# Run folders sit at runs/<research>/<mass>m/<model>/<PMS|ZAMS>/<folder>.
+# The awk filter keeps only folders whose parent is PMS or ZAMS, so a stray
+# folder left in the old layout (one level shallower) is never picked up.
+mapfile -t ALL_DIRS < <(find "$RUNS_ROOT" -mindepth 5 -maxdepth 5 -type d 2>/dev/null \
+    | awk -F/ '$(NF-1) == "PMS" || $(NF-1) == "ZAMS"' \
+    | grep -v '/300m/' | sort)
 
 SELECTED=()
 for dir in "${ALL_DIRS[@]}"; do
@@ -183,6 +214,7 @@ for dir in "${ALL_DIRS[@]}"; do
     research_selected "$dir" || continue
     mass_in_filter "$mass" "$MASS_FILTER" || continue
     type_selected "$fldr" || continue
+    model_selected "$dir" || continue
     like_matches "$dir" || continue
     for s in "${SKIP_SET[@]}"; do
         [ "$dir" = "$s" ] && continue 2

@@ -2,7 +2,7 @@
 #
 # run.sh — run the MESA grid.
 #
-# Discovers every run folder under runs/<research>/<mass>m/<PMS|ZAMS>/ and
+# Discovers every run folder under runs/<research>/<mass>m/<model>/<PMS|ZAMS>/ and
 # runs it: clears photos, runs ./mk, then the watchdog.  Arguments filter
 # which folders are executed; the mechanics are identical for every folder,
 # so new runs are picked up automatically without editing this script.
@@ -14,16 +14,17 @@ RUNS_ROOT="$ROOT/runs"
 MASS_FILTER=""
 RESEARCH_NAMES=()
 TYPE_NAMES=()
+MODEL_NAMES=()
 LIKE_PATTERNS=()
 SKIP_FILES=()
 DRY_RUN=0
 
 usage() {
     cat <<EOF
-run.sh — run the POR MESA grid.
+run.sh — run the MESA grid.
 
 Usage:
-  ./run.sh [options] [TYPE ...]
+  ./run.sh [options] [RESEARCH ...]
 
 Arguments:
   RESEARCH              Run only runs under these top-level research folders in
@@ -32,7 +33,9 @@ Arguments:
 Options:
   -m, --mass SPEC      Mass filter: comma-separated values or ranges, e.g.
                        "60", "10-100", "10,20,30", "10-100,1.1".
-  -t, --type LIST      Comma-separated run-folder names (model type), e.g.
+  -M, --model LIST     Comma-separated models (the level between mass and
+                       PMS/ZAMS), e.g. "base", "cold,memtest".
+  -t, --type LIST      Comma-separated run-folder names (the scheme), e.g.
                        "POR,SAR_2".
   -l, --like STR       Substring filter: keep only folders whose path contains
                        STR (e.g. "cold", "memtest").  Repeatable, comma-
@@ -45,12 +48,14 @@ Options:
 Examples:
   ./run.sh                          # every folder in every research area
   ./run.sh POR                      # everything under the POR research area
-  ./run.sh -t POR SAR_2             # only model types POR and SAR_2
+  ./run.sh -t POR,SAR_2             # only the POR and SAR_2 schemes
   ./run.sh -m 60                    # only 60 M_sun runs
   ./run.sh -m 10-100                # masses 10..100 M_sun
   ./run.sh -m 10-100 --type POR     # combined filters
   ./run.sh --like cold              # only folders with "cold" in the path
   ./run.sh --like cold,memtest      # "cold" OR "memtest" in the path
+  ./run.sh -M cold                  # only the "cold" model
+  ./run.sh -M base -m 30-100        # the base model, 30..100 M_sun
 EOF
 }
 
@@ -65,6 +70,15 @@ while [ $# -gt 0 ]; do
                 exit 2
             fi
             MASS_FILTER="$2"
+            shift 2
+            ;;
+        -M|--model)
+            if [ $# -lt 2 ] || [[ "${2:-}" == -* ]]; then
+                echo "run.sh: option $1 requires a value (e.g. -M cold,memtest)" >&2
+                exit 2
+            fi
+            IFS=',' read -ra _models <<< "$2"
+            MODEL_NAMES+=("${_models[@]}")
             shift 2
             ;;
         -t|--type)
@@ -120,7 +134,7 @@ done
 # mass_of_dir <run-dir> -> "10" | "1.1" | ...
 mass_of_dir() {
     local d="$1" mass_dir
-    mass_dir=$(basename "$(dirname "$(dirname "$d")")")
+    mass_dir=$(basename "$(dirname "$(dirname "$(dirname "$d")")")")
     printf '%s' "${mass_dir%m}"
 }
 
@@ -158,6 +172,18 @@ type_selected() {
     return 1
 }
 
+# model_selected <run-dir>: true if the folder's model (the level between
+# mass and PMS/ZAMS) passed the model filter (no filter -> everything).
+model_selected() {
+    local model t
+    [ ${#MODEL_NAMES[@]} -eq 0 ] && return 0
+    model=$(basename "$(dirname "$(dirname "$1")")")
+    for t in "${MODEL_NAMES[@]}"; do
+        [ "$model" = "$t" ] && return 0
+    done
+    return 1
+}
+
 # like_matches <run-dir>: true if the folder path contains any of the
 # substring patterns (no patterns set -> everything).
 like_matches() {
@@ -174,7 +200,7 @@ like_matches() {
 research_selected() {
     local dir="$1" res
     [ ${#RESEARCH_NAMES[@]} -eq 0 ] && return 0
-    res=$(basename "$(dirname "$(dirname "$(dirname "$dir")")")")
+    res=$(basename "$(dirname "$(dirname "$(dirname "$(dirname "$dir")")")")")
     for r in "${RESEARCH_NAMES[@]}"; do
         [ "$res" = "$r" ] && return 0
     done
@@ -191,7 +217,11 @@ for _sf in "${SKIP_FILES[@]}"; do
     done < "$_sf"
 done
 
-mapfile -t ALL_DIRS < <(find "$RUNS_ROOT" -mindepth 4 -maxdepth 4 -type d 2>/dev/null | sort)
+# Run folders sit at runs/<research>/<mass>m/<model>/<PMS|ZAMS>/<folder>.
+# The awk filter keeps only folders whose parent is PMS or ZAMS, so a stray
+# folder left in the old layout (one level shallower) is never picked up.
+mapfile -t ALL_DIRS < <(find "$RUNS_ROOT" -mindepth 5 -maxdepth 5 -type d 2>/dev/null \
+    | awk -F/ '$(NF-1) == "PMS" || $(NF-1) == "ZAMS"' | sort)
 
 SELECTED=()
 for dir in "${ALL_DIRS[@]}"; do
@@ -200,6 +230,7 @@ for dir in "${ALL_DIRS[@]}"; do
     research_selected "$dir" || continue
     mass_in_filter "$mass" "$MASS_FILTER" || continue
     type_selected "$fldr" || continue
+    model_selected "$dir" || continue
     like_matches "$dir" || continue
     for s in "${SKIP_SET[@]}"; do
         [ "$dir" = "$s" ] && continue 2
@@ -227,6 +258,7 @@ echo "Starting run at $(date)" >> "$LOG_FILE"
     echo "Matching folders: ${#SELECTED[@]}"
     echo "  research filter: ${RESEARCH_NAMES[*]:-all}"
     echo "  mass filter: ${MASS_FILTER:-all}"
+    echo "  model filter: ${MODEL_NAMES[*]:-all}"
     echo "  type filter: ${TYPE_NAMES[*]:-all}"
     echo "  like filter: ${LIKE_PATTERNS[*]:-none}"
 } >> "$LOG_FILE"

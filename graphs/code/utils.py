@@ -1,3 +1,4 @@
+import contextlib
 import os
 
 import matplotlib as mpl
@@ -11,9 +12,33 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(_
 # graphs/ — parent of this code/ package.
 _GRAPHS_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-RESEARCH = "POR"  # current research label (top level under runs/)
-RUNS_ROOT = os.path.join(PROJECT_ROOT, "runs", RESEARCH)
+RESEARCH = "POR"  # default research area (top level under runs/)
+RUNS_PARENT = os.path.join(PROJECT_ROOT, "runs")
+RUNS_ROOT = os.path.join(RUNS_PARENT, RESEARCH)
 PLOTS_ROOT = os.path.join(_GRAPHS_ROOT, "plots")
+
+# Runs live at runs/<research>/<mass>m/<model>/<PMS|ZAMS>/<scheme>.  The model
+# is the variant (base, cold, default, memtest, suite, ...); "base" holds the
+# runs without a variant.
+BASE_MODEL = "base"
+
+# Where run_dir() and plots_base_dir() look when not told explicitly.  main.py
+# sets this for each group of runs with run_group(), so the plot modules only
+# ever deal with (mass, name) and never with the folder layout.  Standalone
+# scripts get POR / base / no phase.
+_group = {"research": RESEARCH, "model": BASE_MODEL, "phase": None}
+
+
+@contextlib.contextmanager
+def run_group(research: str, model: str, phase: str | None = None):
+    """Inside the block, run_dir() and plots_base_dir() default to this
+    research area and model, and run_dir() to this phase."""
+    saved = dict(_group)
+    _group.update(research=research, model=model, phase=phase)
+    try:
+        yield
+    finally:
+        _group.update(saved)
 
 # MESA phase_of_evolution codes -> (short label, colour, marker, alpha, size).
 # Codes 1-13 per star_data/public/star_data_def.inc (MESA 26.4.1):
@@ -43,24 +68,29 @@ PHASE_INFO = {
 #   SAR = superadiabatic reduction (parameter a written lowercase: a = 2, 5)
 OURS_NAME = "POR"
 
-def plots_base_dir(mass=None, phase=None):
+def _phase_dir(phase: str) -> str:
+    """Map a phase string from the plotting pipeline ("PMS", "ZAMS",
+    "suite", ...) onto the physical PMS/ZAMS folder level."""
+    # PMS_* and suite runs start on the pre-main-sequence.
+    return "ZAMS" if phase.startswith("ZAMS") else "PMS"
+
+
+def plots_base_dir(mass=None, phase=None, model=None, research=None):
     """Output directory for a run's graphs, mirroring the runs layout:
 
-        graphs/plots/POR/30m/ZAMS   (mass + phase given)
-        graphs/plots/POR/30m        (mass given, no phase)
-        graphs/plots                (global figures, mass=None)
+        graphs/plots/POR/30m/cold/ZAMS   (mass + phase given)
+        graphs/plots/POR/30m/cold        (mass given, no phase)
+        graphs/plots                     (global figures, mass=None)
 
-    phase strings come from the plotting pipeline ("PMS", "ZAMS",
-    "suite", ...) and map onto the physical PMS/ZAMS levels.
+    model and research default to the current run_group() (base / POR
+    outside one).
     """
     if mass is None:
         return PLOTS_ROOT
-    parts = [PLOTS_ROOT, RESEARCH, f"{mass}m"]
+    parts = [PLOTS_ROOT, research or _group["research"], f"{mass}m",
+             model or _group["model"]]
     if phase:
-        if phase.startswith("ZAMS"):
-            parts.append("ZAMS")
-        else:  # PMS_* and suite runs start on the pre-main-sequence
-            parts.append("PMS")
+        parts.append(_phase_dir(phase))
     return os.path.join(*parts)
 
 
@@ -79,27 +109,39 @@ def _canonical(name: str) -> str:
     return name
 
 
-def run_dir(mass: int | str, name: str) -> str:
+def run_dir(mass: int | str, name: str, phase: str | None = None,
+            model: str | None = None, research: str | None = None) -> str:
     """Path to a run folder under the nested layout, e.g.
 
-        runs/POR/30m/PMS/POR
+        runs/POR/30m/cold/PMS/POR
 
-    The PMS/ZAMS level is chosen by where the folder actually lives.
+    phase, model and research default to the current run_group() (no
+    phase / base / POR outside one).  Without a phase, the PMS/ZAMS level is
+    chosen by where the folder actually lives (PMS first, ZAMS first for
+    ``_post`` names); the same name exists under both, so main.py always
+    sets the phase.
+
     Legacy names are accepted and canonicalized: ``_post`` (the old ZAMS
     marker, now encoded in the folder location), ``_reduction`` (redundant,
-    since every run folder carries it) and the model-variant aliases
+    since every run folder carries it) and the scheme aliases
     (``ours`` -> ``POR``, ``supereduction_a=2`` -> ``SAR_2``, ...).
     """
-    base = os.path.join(RUNS_ROOT, f"{mass}m")
+    base = os.path.join(RUNS_PARENT, research or _group["research"],
+                        f"{mass}m", model or _group["model"])
     canon = _canonical(name)
-    # Names that meant post-MS prefer the ZAMS level; everything else PMS.
-    phases = ("ZAMS", "PMS") if "_post" in name else ("PMS", "ZAMS")
+    phase = phase or _group["phase"]
+    if phase:
+        phases = (_phase_dir(phase),)
+    else:
+        # Names that meant post-MS prefer the ZAMS level; everything else PMS.
+        phases = ("ZAMS", "PMS") if "_post" in name else ("PMS", "ZAMS")
     for candidate in (canon, name):
-        for phase in phases:
-            p = os.path.join(base, phase, candidate)
+        for ph in phases:
+            p = os.path.join(base, ph, candidate)
             if os.path.isdir(p):
                 return p
-    return os.path.join(base, name)  # fallback (shouldn't happen)
+    # Not found: return the expected path so the caller's error names it.
+    return os.path.join(base, phases[0], name)
 SUPEREDUCTION_NAME = "SAR"
 
 

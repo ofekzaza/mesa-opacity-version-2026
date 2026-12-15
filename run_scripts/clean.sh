@@ -1,7 +1,7 @@
 #!/bin/bash
 # clean.sh — remove MESA temp caches and run every run folder's `clean` script.
 #
-# Walks runs/<research>/<mass>m/<PMS|ZAMS>/<folder> and, for every selected run
+# Walks runs/<research>/<mass>m/<model>/<PMS|ZAMS>/<folder> and, for every selected run
 # folder, removes any .mesa_temp_cache and runs ./clean if present.  Accepts
 # the same filters as run.sh.
 #
@@ -10,6 +10,7 @@
 #   ./clean.sh POR                               # everything under the POR research area
 #   ./clean.sh -m 30 --like cold                 # only 30 M☉ cold runs
 #   ./clean.sh -n                                # preview what would be cleaned
+#   ./clean.sh -M memtest                        # only the "memtest" model
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,6 +19,7 @@ RUNS_ROOT="$ROOT/runs"
 MASS_FILTER=""
 RESEARCH_NAMES=()
 TYPE_NAMES=()
+MODEL_NAMES=()
 LIKE_PATTERNS=()
 DRY_RUN=0
 
@@ -35,7 +37,9 @@ Arguments:
 Options:
   -m, --mass SPEC      Mass filter: comma-separated values or ranges, e.g.
                        "60", "10-100", "10-100,1.1".
-  -t, --type LIST      Comma-separated run-folder names (model type), e.g.
+  -M, --model LIST     Comma-separated models (the level between mass and
+                       PMS/ZAMS), e.g. "base", "cold,memtest".
+  -t, --type LIST      Comma-separated run-folder names (the scheme), e.g.
                        "POR,SAR_2".
   -l, --like STR       Substring filter on the folder path (repeatable,
                        comma-separated; any match passes).
@@ -49,6 +53,12 @@ while [ $# -gt 0 ]; do
         -m|--mass)
             [ $# -ge 2 ] || { echo "clean.sh: $1 needs a value" >&2; exit 2; }
             MASS_FILTER="$2"
+            shift 2
+            ;;
+        -M|--model)
+            [ $# -ge 2 ] || { echo "clean.sh: $1 needs a value" >&2; exit 2; }
+            IFS=',' read -ra _models <<< "$2"
+            MODEL_NAMES+=("${_models[@]}")
             shift 2
             ;;
         -t|--type)
@@ -88,7 +98,7 @@ done
 # ---------------------------------------------------------------------------
 mass_of_dir() {
     local d="$1" mass_dir
-    mass_dir=$(basename "$(dirname "$(dirname "$d")")")
+    mass_dir=$(basename "$(dirname "$(dirname "$(dirname "$d")")")")
     printf '%s' "${mass_dir%m}"
 }
 
@@ -122,6 +132,18 @@ type_selected() {
     return 1
 }
 
+# model_selected <run-dir>: true if the folder's model (the level between
+# mass and PMS/ZAMS) passed the model filter (no filter -> everything).
+model_selected() {
+    local model t
+    [ ${#MODEL_NAMES[@]} -eq 0 ] && return 0
+    model=$(basename "$(dirname "$(dirname "$1")")")
+    for t in "${MODEL_NAMES[@]}"; do
+        [ "$model" = "$t" ] && return 0
+    done
+    return 1
+}
+
 like_matches() {
     local dir="$1" pat
     [ ${#LIKE_PATTERNS[@]} -eq 0 ] && return 0
@@ -136,7 +158,7 @@ like_matches() {
 research_selected() {
     local dir="$1" res
     [ ${#RESEARCH_NAMES[@]} -eq 0 ] && return 0
-    res=$(basename "$(dirname "$(dirname "$(dirname "$dir")")")")
+    res=$(basename "$(dirname "$(dirname "$(dirname "$(dirname "$dir")")")")")
     for r in "${RESEARCH_NAMES[@]}"; do
         [ "$res" = "$r" ] && return 0
     done
@@ -146,7 +168,11 @@ research_selected() {
 # ---------------------------------------------------------------------------
 # Discover and select run folders
 # ---------------------------------------------------------------------------
-mapfile -t ALL_DIRS < <(find "$RUNS_ROOT" -mindepth 4 -maxdepth 4 -type d 2>/dev/null | sort)
+# Run folders sit at runs/<research>/<mass>m/<model>/<PMS|ZAMS>/<folder>.
+# The awk filter keeps only folders whose parent is PMS or ZAMS, so a stray
+# folder left in the old layout (one level shallower) is never picked up.
+mapfile -t ALL_DIRS < <(find "$RUNS_ROOT" -mindepth 5 -maxdepth 5 -type d 2>/dev/null \
+    | awk -F/ '$(NF-1) == "PMS" || $(NF-1) == "ZAMS"' | sort)
 
 SELECTED=()
 for dir in "${ALL_DIRS[@]}"; do
@@ -155,6 +181,7 @@ for dir in "${ALL_DIRS[@]}"; do
     research_selected "$dir" || continue
     mass_in_filter "$mass" "$MASS_FILTER" || continue
     type_selected "$fldr" || continue
+    model_selected "$dir" || continue
     like_matches "$dir" || continue
     SELECTED+=("$dir")
 done

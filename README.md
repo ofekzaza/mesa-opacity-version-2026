@@ -51,7 +51,7 @@ All run scripts live in `run_scripts/`. `new_version/.bashrc` and `new_version/.
 run.sh          # or: clean.sh, watchdog.sh, rerun_from_photo.sh
 ```
 
-`run.sh` **auto-discovers** every run folder under `runs/POR/<mass>m/<PMS|ZAMS>/` and runs each one in turn: clears `photos/`, runs `./mk`, then `watchdog.sh` (which launches MESA and automatically restarts it from the last photo on transient failures). Metadata for every step is appended to `run_log.txt`.
+`run.sh` **auto-discovers** every run folder under `runs/<AREA>/<mass>m/<model>/<PMS|ZAMS>/` and runs each one in turn: clears `photos/`, runs `./mk`, then `watchdog.sh` (which launches MESA and automatically restarts it from the last photo on transient failures). Metadata for every step is appended to `run_log.txt`.
 
 The full grid takes about a week, plus another week for the 300 M☉ `ours` run.
 
@@ -60,7 +60,8 @@ The full grid takes about a week, plus another week for the 300 M☉ `ours` run.
 | Flag/argument | Meaning | Example |
 |---|---|---|
 | *(positional)* | Only run folders whose **exact name** matches | `run.sh POR SAR_2` |
-| `-t, --type LIST` | Same, comma-separated | `run.sh -t POR,SAR_2` |
+| `-M, --model LIST` | Models (the folder between mass and PMS/ZAMS: `base`, `cold`, `default`, `memtest`, `suite`, ...), comma-separated | `run.sh -M cold,memtest` |
+| `-t, --type LIST` | Run-folder names (the scheme), comma-separated | `run.sh -t POR,SAR_2` |
 | `-m, --mass SPEC` | Mass values or ranges (comma-separated) | `run.sh -m 40-100` |
 | `-l, --like STR` | Keep folders whose **path contains** STR — repeatable / comma-separated, OR semantics | `run.sh --like cold` |
 | `-n, --dry-run` | Only print the matching folders, don't run | `run.sh -n` |
@@ -73,7 +74,8 @@ run.sh                                   # every folder in every research area
 run.sh POR                               # everything under the POR research area
 run.sh -m 40-100                         # only masses 40..100 M☉
 run.sh -m 60                             # only 60 M☉
-run.sh -t POR,SAR_2                      # only these model types
+run.sh -t POR,SAR_2                      # only these schemes
+run.sh -M cold                           # only the cold model
 run.sh -t POR,SAR_2 -m 10-100            # combined filters
 run.sh --like cold                        # only paths containing "cold"
 run.sh --like cold --like memtest         # cold OR memtest
@@ -90,7 +92,7 @@ The old per-purpose run scripts (`run-rest.sh`, `run_cold.sh`, `run_memtest.sh`,
   rerun_from_photo.sh                  # all folders except 300 M☉
   rerun_from_photo.sh POR              # everything under the POR research area
   rerun_from_photo.sh -m 30 --like cold
-  rerun_from_photo.sh --from runs/POR/30m/PMS/POR_cold
+  rerun_from_photo.sh --from runs/POR/30m/cold/PMS/POR
   ```
 - `clean.sh` — removes MESA temp caches (`./clean` per folder) across the run tree; accepts the same filters:
   ```sh
@@ -143,20 +145,21 @@ All existing LOGS are in this format. The plotting scripts read them through `me
 
 # Creating graphs
 
-Once simulations are finished, run `uv run graphs/code/main.py` (from the repo root) to generate the graphs. It **discovers run folders the same way `run.sh` does** — `runs/POR/<mass>m/<PMS|ZAMS>/` — and accepts the same filters:
+Once simulations are finished, run `uv run graphs/code/main.py` (from the repo root) to generate the graphs. It **discovers run folders the same way `run.sh` does** — `runs/<AREA>/<mass>m/<model>/<PMS|ZAMS>/` — and accepts the same filters:
 
 ```sh
 uv run graphs/code/main.py                      # every folder in every research area
 uv run graphs/code/main.py POR                  # everything under the POR research area
 uv run graphs/code/main.py -m 10-100            # only masses 10..100 M☉
 uv run graphs/code/main.py -m 60                # only 60 M☉
-uv run graphs/code/main.py -t POR,SAR_2         # only these model types
+uv run graphs/code/main.py -t POR,SAR_2         # only these schemes
+uv run graphs/code/main.py -M cold              # only the cold model
 uv run graphs/code/main.py -t POR,SAR_2 -m 10-100  # combined filters
 uv run graphs/code/main.py --like cold          # only paths containing "cold"
 uv run graphs/code/main.py -n                   # preview matching folders, don't plot
 ```
 
-Flags: `-m/--mass` (values/ranges, comma-separated), `-t/--type` (comma-separated run-folder names / model types), `-l/--like` (path substring, repeatable), `-n/--dry-run`. The positional arguments select **research areas** (top-level folders under `runs/`, e.g. `POR`); default is all research areas. Outputs go to `graphs/plots/` (gitignored) and mirror the runs layout: `graphs/plots/POR/<mass>m/<PMS|ZAMS>/...`. Cross-mass HR and radius-time comparison figures are generated unless type/like filters (`-t`/`-l`) are used.
+Flags: `-m/--mass` (values/ranges, comma-separated), `-M/--model` (comma-separated models), `-t/--type` (comma-separated run-folder names / schemes), `-l/--like` (path substring, repeatable), `-n/--dry-run`. The positional arguments select **research areas** (top-level folders under `runs/`, e.g. `POR`); default is all research areas. Outputs go to `graphs/plots/` (gitignored) and mirror the runs layout: `graphs/plots/<AREA>/<mass>m/<model>/<PMS|ZAMS>/...`. Comparison plots compare the schemes within one model, mass and phase. Cross-mass HR and radius-time comparison figures (base-model POR runs) are generated unless type/like filters (`-t`/`-l`) are used or a model filter leaves out `base`.
 
 Kippenhahn diagrams are generated per run by `kippenhahn_plot.py` and are included in the normal `main.py` pass. They show enclosed mass versus star time to live, with nuclear burning by fuel type, mixing regions (convection, overshoot, semiconvection, thermohaline, ...), temperature inversions (`gradT < 0`), density inversions in the outer envelope (where `logRho` increases outwards), and porosity-reduction regions (`extra_opacity_factor < 1`). Overlapping density-inversion and porosity zones keep both fills; their shared border is drawn as a slightly wider amber line beneath the dark porosity outline, so both colours remain visible without hiding each other. The red star-boundary line is lifted slightly above the surface and drawn in the background layer, so it does not cover the density-inversion and porosity-reduction outlines either. To make one directly:
 

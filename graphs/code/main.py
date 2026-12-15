@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+from typing import NamedTuple
 
 import matplotlib
 
@@ -31,8 +32,8 @@ def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
             "MESA plot pipeline.  Discovers run folders under "
-            "runs/<research>/<mass>m/<PMS|ZAMS>/ (like run.sh) and renders "
-            "graphs for the selected ones."
+            "runs/<research>/<mass>m/<model>/<PMS|ZAMS>/ (like run.sh) and "
+            "renders graphs for the selected ones."
         ),
     )
     parser.add_argument(
@@ -46,8 +47,13 @@ def _parse_args():
              "'60', '10-100', '10-100,1.1'",
     )
     parser.add_argument(
+        "-M", "--model", action="append", default=None,
+        help="models to include (the level between mass and PMS/ZAMS), "
+             "e.g. 'base', 'cold,memtest'; repeatable or comma-separated",
+    )
+    parser.add_argument(
         "-t", "--type", default=None,
-        help="comma-separated run-folder names (model type), e.g. "
+        help="comma-separated run-folder names (the scheme), e.g. "
              "'POR,SAR_2'",
     )
     parser.add_argument(
@@ -71,6 +77,11 @@ def _parse_args():
 _ARGS = _parse_args()
 
 _RESEARCH_NAMES = list(_ARGS.research)
+
+_MODEL_NAMES: list[str] = []
+if _ARGS.model:
+    for _m in _ARGS.model:
+        _MODEL_NAMES += [x.strip() for x in _m.split(",") if x.strip()]
 
 _TYPE_NAMES: list[str] = []
 if _ARGS.type:
@@ -112,70 +123,91 @@ def _mass_in_spec(mass: str, spec: str | None) -> bool:
     return False
 
 
-def discover_runs() -> list[tuple[float | int, str, str, str]]:
-    """Return (mass, phase, name, path) for every run folder on disk,
-    mirroring run.sh's discovery of runs/<research>/<mass>m/<PMS|ZAMS>/<folder>.
-    Research areas are filtered by the positional arguments."""
-    found: list[tuple[float | int, str, str, str]] = []
-    runs_parent = os.path.join(utils.PROJECT_ROOT, "runs")
+class Run(NamedTuple):
+    research: str
+    mass: float | int
+    model: str
+    phase: str
+    name: str
+    path: str
+
+
+def _subdirs(path: str) -> list[str]:
+    return sorted(d for d in os.listdir(path)
+                  if os.path.isdir(os.path.join(path, d)))
+
+
+def discover_runs() -> list[Run]:
+    """Every run folder on disk, mirroring run.sh's discovery of
+    runs/<research>/<mass>m/<model>/<PMS|ZAMS>/<folder>.  Research areas are
+    filtered by the positional arguments."""
+    found: list[Run] = []
+    runs_parent = utils.RUNS_PARENT
     if not os.path.isdir(runs_parent):
         return found
-    for research in sorted(os.listdir(runs_parent)):
+    for research in _subdirs(runs_parent):
         if _RESEARCH_NAMES and research not in _RESEARCH_NAMES:
             continue
         research_path = os.path.join(runs_parent, research)
-        if not os.path.isdir(research_path):
-            continue
-        for mass_dir in sorted(os.listdir(research_path)):
+        for mass_dir in _subdirs(research_path):
             mass_path = os.path.join(research_path, mass_dir)
-            if not os.path.isdir(mass_path):
-                continue
             mass = mass_dir[:-1] if mass_dir.endswith("m") else mass_dir
-            for phase in ("PMS", "ZAMS"):
-                phase_path = os.path.join(mass_path, phase)
-                if not os.path.isdir(phase_path):
-                    continue
-                for name in sorted(os.listdir(phase_path)):
-                    run_path = os.path.join(phase_path, name)
-                    if os.path.isdir(run_path):
-                        found.append((_num(mass), phase, name, run_path))
+            for model in _subdirs(mass_path):
+                for phase in ("PMS", "ZAMS"):
+                    phase_path = os.path.join(mass_path, model, phase)
+                    if not os.path.isdir(phase_path):
+                        continue
+                    for name in _subdirs(phase_path):
+                        found.append(Run(research, _num(mass), model, phase,
+                                         name, os.path.join(phase_path, name)))
     return found
 
 
-# Select runs with the same filter semantics as run.sh: mass spec, exact
-# folder names (positional or --type), and path substrings (--like).
+# Select runs with the same filter semantics as run.sh: mass spec, models
+# (--model), exact folder names (--type), and path substrings (--like).
 # Filters combine with AND; values within a filter combine with OR.
-SELECTED: list[tuple[float | int, str, str, str]] = []
-for _mass, _phase, _name, _path in discover_runs():
-    if not _mass_in_spec(str(_mass), _ARGS.mass):
+SELECTED: list[Run] = []
+for _run in discover_runs():
+    if not _mass_in_spec(str(_run.mass), _ARGS.mass):
         continue
-    if _TYPE_NAMES and _name not in _TYPE_NAMES:
+    if _MODEL_NAMES and _run.model not in _MODEL_NAMES:
         continue
-    if _LIKE_PATTERNS and not any(p in _path for p in _LIKE_PATTERNS):
+    if _TYPE_NAMES and _run.name not in _TYPE_NAMES:
         continue
-    if _PATH_SET is not None and os.path.abspath(_path) not in _PATH_SET:
+    if _LIKE_PATTERNS and not any(p in _run.path for p in _LIKE_PATTERNS):
         continue
-    SELECTED.append((_mass, _phase, _name, _path))
+    if _PATH_SET is not None and os.path.abspath(_run.path) not in _PATH_SET:
+        continue
+    SELECTED.append(_run)
 
 if not SELECTED:
     print("main.py: no run folders matched the given filters.")
     raise SystemExit(1)
 
 if _ARGS.dry_run:
-    for _mass, _phase, _name, _path in SELECTED:
-        print(f"{_path}  ({_phase})")
+    for _run in SELECTED:
+        print(f"{_run.path}  ({_run.model}, {_run.phase})")
     print(f"\n{len(SELECTED)} folders would be plotted.")
     raise SystemExit(0)
 
 # Skip cross-mass global figures when name-level filters narrow the selection;
-# they are meaningful across an intact grid / a mass subset only.
-_NAME_FILTERED = bool(_TYPE_NAMES or _LIKE_PATTERNS)
-_MASSES_ARG = sorted({m for m, _, _, _ in SELECTED}) if _ARGS.mass else None
+# they are meaningful across an intact grid / a mass subset only.  They show
+# the base-model POR runs, so a model or research filter that leaves those
+# out skips them too.
+_NAME_FILTERED = bool(
+    _TYPE_NAMES or _LIKE_PATTERNS
+    or (_MODEL_NAMES and utils.BASE_MODEL not in _MODEL_NAMES)
+    or (_RESEARCH_NAMES and utils.RESEARCH not in _RESEARCH_NAMES)
+)
+_MASSES_ARG = sorted({r.mass for r in SELECTED}) if _ARGS.mass else None
 
-# Group the selection by (mass, phase), preserving first-seen order.
-_grouped: dict[tuple[float | int, str], list[tuple[float | int, str, str, str]]] = {}
-for _row in SELECTED:
-    _grouped.setdefault((_row[0], _row[1]), []).append(_row)
+# Group the selection by (research, mass, model, phase): each group's runs
+# are compared with each other.
+_grouped: dict[tuple[str, float | int, str, str], list[Run]] = {}
+for _run in SELECTED:
+    _grouped.setdefault(
+        (_run.research, _run.mass, _run.model, _run.phase), []
+    ).append(_run)
 
 # ----------------------------------------------------------------------
 # Figure 1: the POR opacity-reduction prescription (data-independent; the
@@ -211,12 +243,18 @@ if not _NAME_FILTERED:
     except Exception as e:
         print(f"    radius_time_plot failed: {e}")
 
-for (mass, phase), rows in sorted(
-    _grouped.items(), key=lambda kv: (kv[0][0], kv[0][1])
-):
-    print("\n")
-    print(f"start graphs for {mass}M\u2609 ({phase}) folders")
-    names = [r[2] for r in rows]
+
+def _group_order(key):
+    research, mass, model, phase = key
+    # base first within a mass, then the other models alphabetically.
+    return (research, mass, model != utils.BASE_MODEL, model, phase)
+
+
+def plot_group(mass, phase, rows: list[Run]) -> None:
+    """Comparison plots for one (research, mass, model, phase) group, then
+    the individual plots of each of its runs.  Runs inside utils.run_group,
+    so the plot modules' run lookups land in this group's folders."""
+    names = [r.name for r in rows]
     print(json.dumps(names, ensure_ascii=False))
 
     # ------------------------------------------------------------------
@@ -280,7 +318,8 @@ for (mass, phase), rows in sorted(
     # One streaming pass per name feeds the HeatMap, CompositionEvolution and
     # Kippenhahn collectors — profiles are read exactly once.
     # ------------------------------------------------------------------
-    for _, _, name, run_path in rows:
+    for run in rows:
+        name, run_path = run.name, run.path
         print(f"  individual plots for {name} (phase={phase})...")
 
         logs_path = f"{run_path}/LOGS"
@@ -338,4 +377,12 @@ for (mass, phase), rows in sorted(
         except Exception as e:
             print(f"    KIPPENHAHN({name}) failed: {e}")
 
+
+for (_research, _mass, _model, _phase), _rows in sorted(
+    _grouped.items(), key=lambda kv: _group_order(kv[0])
+):
+    print("\n")
+    print(f"start graphs for {_research} {_mass}M\u2609 {_model} ({_phase}) folders")
+    with utils.run_group(_research, _model, _phase):
+        plot_group(_mass, _phase, _rows)
     print("\n")
