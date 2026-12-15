@@ -406,7 +406,10 @@ fi
 # ---------------------------------------------------------------------------
 SUCC=()
 if [ -s "$SCRATCH/succeeded.txt" ]; then
-    mapfile -t SUCC < "$SCRATCH/succeeded.txt"
+    # (a read loop, not mapfile: fornax has only macOS's bash 3.2)
+    while IFS= read -r _dir; do
+        SUCC+=("$_dir")
+    done < "$SCRATCH/succeeded.txt"
 fi
 
 if [ ${#SUCC[@]} -eq 0 ]; then

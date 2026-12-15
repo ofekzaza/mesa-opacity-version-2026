@@ -15,7 +15,11 @@ done
 cd "${args[0]:-.}" || exit 1
 idle=$(( ${args[1]:-60} * 60 ))
 run_start=$(date +%s)   # only judge staleness for files written after this run started
-trap 'pkill -f "./star"; exit 130' INT TERM
+# Stop only this run's star: the children of the ./rn or ./re started below.
+# (pkill -f './star' would kill every MESA run on the machine.)
+w=""
+kill_own_star() { [ -n "$w" ] && pkill -P "$w" 2>/dev/null; }
+trap 'kill_own_star; exit 130' INT TERM
 
 while :; do
   if [ "$force_re" = 1 ] || [ -n "$(ls photos 2>/dev/null | head -1)" ]; then
@@ -37,7 +41,7 @@ while :; do
     [ "$m" -lt "$run_start" ] && continue
     if [ $(( $(date +%s) - m )) -ge "$idle" ]; then
       echo "watchdog: no output for $idle s -> killing star, restarting from photo"
-      pkill -f './star'
+      kill_own_star
       killed=1
       break
     fi

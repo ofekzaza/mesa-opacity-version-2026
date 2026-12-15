@@ -220,7 +220,11 @@ done
 # Run folders sit at runs/<research>/<mass>m/<model>/<PMS|ZAMS>/<folder>.
 # The awk filter keeps only folders whose parent is PMS or ZAMS, so a stray
 # folder left in the old layout (one level shallower) is never picked up.
-mapfile -t ALL_DIRS < <(find "$RUNS_ROOT" -mindepth 5 -maxdepth 5 -type d 2>/dev/null \
+# (a read loop, not mapfile: fornax has only macOS's bash 3.2)
+ALL_DIRS=()
+while IFS= read -r _dir; do
+    ALL_DIRS+=("$_dir")
+done < <(find "$RUNS_ROOT" -mindepth 5 -maxdepth 5 -type d 2>/dev/null \
     | awk -F/ '$(NF-1) == "PMS" || $(NF-1) == "ZAMS"' | sort)
 
 SELECTED=()

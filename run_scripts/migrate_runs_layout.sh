@@ -95,7 +95,11 @@ merge_into() {
 # ---------------------------------------------------------------------------
 # Plan
 # ---------------------------------------------------------------------------
-mapfile -t OLD < <(
+# (a read loop, not mapfile: fornax has only macOS's bash 3.2)
+OLD=()
+while IFS= read -r _dir; do
+    OLD+=("$_dir")
+done < <(
     cd "$RUNS_ROOT" && find . -mindepth 4 -maxdepth 4 -type d \
         | sed 's|^\./||' | awk -F/ '$3 == "PMS" || $3 == "ZAMS"' | sort
 )
