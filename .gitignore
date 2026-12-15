@@ -41,6 +41,7 @@ _zip_staging/
 *.fls
 *.fdb_latexmk
 /plotted_results/
+**/microphysics/build/
 /graphs/plots/
 articles/
 **.h5
