@@ -54,3 +54,4 @@ runs/POR/_dev/
 runs/POR/_designs/
 run_log.txt
 .claude/
+run_summary*.md

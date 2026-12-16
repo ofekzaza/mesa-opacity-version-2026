@@ -43,6 +43,10 @@ default to POR, the `base` model, and PMS before ZAMS.
   ASCII logs are read with `mesa_reader`.
 - Watch the column names. In profiles, `mass` is the *enclosed* mass M_r (0 at
   the center). In history, the star's mass is `star_mass`.
+- The POR opacity factor is in a different column per scheme: `POR` logs it
+  as MESA's `extra_opacity_factor`; `POR_instant` and `POR_relax` log it as
+  `por_f`, and their `extra_opacity_factor` is 1 everywhere. Read it with
+  `utils.opacity_factor(prof)`, which picks the right one.
 
 ## Testing on local data
 

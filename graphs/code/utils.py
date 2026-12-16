@@ -195,6 +195,30 @@ def pretty_axis_name(axis: str) -> str:
     return pretty_axises.get(axis, axis)
 
 
+def opacity_factor(prof):
+    """The opacity factor the run applied, per zone, or None if it logs none.
+
+    The first POR scheme multiplies the opacity through MESA's
+    ``other_opacity_factor`` hook, which MESA logs as ``extra_opacity_factor``.
+    POR_instant and POR_relax act inside the convection call instead and log
+    their factor as ``por_f`` (at the zone's outer face); in those runs
+    ``extra_opacity_factor`` is 1 everywhere, so ``por_f`` is used when the
+    profile has it."""
+    for column in ("por_f", "extra_opacity_factor"):
+        if hasattr(prof, column):
+            return getattr(prof, column)
+    return None
+
+
+def profile_column(prof, axis: str):
+    """Column ``axis`` of a profile, or None if the profile lacks it.
+    ``extra_opacity_factor`` means the factor the run applied, whichever
+    column holds it (see opacity_factor)."""
+    if axis == "extra_opacity_factor":
+        return opacity_factor(prof)
+    return getattr(prof, axis) if hasattr(prof, axis) else None
+
+
 UNIT_REMAP = {
     "g/cm³": r"\mathrm{g\,cm^{-3}}",
     "g/cm^3": r"\mathrm{g\,cm^{-3}}",

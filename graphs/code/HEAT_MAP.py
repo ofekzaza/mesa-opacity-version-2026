@@ -35,8 +35,9 @@ class HeatMapCollector:
         self.star_ages.append(getattr(prof, "star_age"))
         self.Y_all.append(np.array(getattr(prof, self.y_axis), dtype=float))
         for va in self.value_axes:
-            if hasattr(prof, va):
-                self.VAL_all[va].append(np.array(getattr(prof, va), dtype=float))
+            column = utils.profile_column(prof, va)
+            if column is not None:
+                self.VAL_all[va].append(np.array(column, dtype=float))
             else:
                 self.VAL_all[va].append(None)
 
@@ -208,7 +209,10 @@ def _draw_heatmap(
     cmap.set_bad(color=ax.get_facecolor())
 
     if normalize:
-        min_val = math.floor(np.nanmin(data_for_plot))
+        # A run with no reduction at all is 100 everywhere.  The scale then
+        # needs some width, or the whole map is drawn in the bottom colour
+        # and reads as a strong reduction.
+        min_val = min(math.floor(np.nanmin(data_for_plot)), 99)
         norm = mcolors.PowerNorm(gamma=4.0, vmin=min_val, vmax=100)
     else:
         norm = None

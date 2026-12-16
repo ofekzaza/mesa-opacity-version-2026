@@ -1,7 +1,10 @@
 import argparse
 import json
 import os
+import time
 from typing import NamedTuple
+
+_T_START = time.perf_counter()  # for the run-time table printed at the end
 
 import matplotlib
 
@@ -213,6 +216,7 @@ for _run in SELECTED:
 # Figure 1: the POR opacity-reduction prescription (data-independent; the
 # same figure is reproduced in every run of the pipeline).
 # ----------------------------------------------------------------------
+_t_cross = time.perf_counter()
 print("Figure 1: POR opacity-reduction prescription")
 try:
     por_prescription_plot.make_figure()
@@ -242,6 +246,7 @@ if not _NAME_FILTERED:
         radius_time_plot.plot_all(masses=_MASSES_ARG)
     except Exception as e:
         print(f"    radius_time_plot failed: {e}")
+_CROSS_SECONDS = time.perf_counter() - _t_cross
 
 
 def _group_order(key):
@@ -250,11 +255,16 @@ def _group_order(key):
     return (research, mass, model != utils.BASE_MODEL, model, phase)
 
 
-def plot_group(mass, phase, rows: list[Run]) -> None:
+def plot_group(mass, phase, rows: list[Run], timing: dict) -> None:
     """Comparison plots for one (research, mass, model, phase) group, then
     the individual plots of each of its runs.  Runs inside utils.run_group,
-    so the plot modules' run lookups land in this group's folders."""
+    so the plot modules' run lookups land in this group's folders.
+
+    ``timing`` is filled as the work goes (seconds per stage and the number
+    of profiles read), so the table at the end also covers a group that
+    stopped half way."""
     names = [r.name for r in rows]
+    t_stage = time.perf_counter()
     print(json.dumps(names, ensure_ascii=False))
 
     # ------------------------------------------------------------------
@@ -312,6 +322,7 @@ def plot_group(mass, phase, rows: list[Run]) -> None:
         evolution_graph.plot_taus(mass, phase_names, phase=phase)
     except Exception as e:
         print(f"    evolution_graph taus failed: {e}")
+    timing["compare"] = time.perf_counter() - t_stage
 
     # ------------------------------------------------------------------
     # Individual per-folder plots
@@ -348,7 +359,12 @@ def plot_group(mass, phase, rows: list[Run]) -> None:
 
         # Single pass through all profiles — all collectors consume each profile
         print(f"    streaming {logs_path}...")
-        stream_profiles(logs_path, [hm_collector, evo_collector, kipp_collector])
+        t_stage = time.perf_counter()
+        timing["profiles"] += stream_profiles(
+            logs_path, [hm_collector, evo_collector, kipp_collector]
+        )
+        t_read = time.perf_counter()
+        timing["read"] += t_read - t_stage
 
         # Load last profile once for snapshot plots
         last_prof = material_composition_plot.load_last_profile(mass, name)
@@ -376,13 +392,71 @@ def plot_group(mass, phase, rows: list[Run]) -> None:
             kipp_collector.render(mass, name, phase=phase)
         except Exception as e:
             print(f"    KIPPENHAHN({name}) failed: {e}")
+        timing["draw"] += time.perf_counter() - t_read
 
 
-for (_research, _mass, _model, _phase), _rows in sorted(
-    _grouped.items(), key=lambda kv: _group_order(kv[0])
-):
-    print("\n")
-    print(f"start graphs for {_research} {_mass}M\u2609 {_model} ({_phase}) folders")
-    with utils.run_group(_research, _model, _phase):
-        plot_group(_mass, _phase, _rows)
-    print("\n")
+def _fmt_seconds(seconds: float) -> str:
+    if seconds < 59.95:
+        return f"{seconds:.1f} s"
+    minutes, sec = divmod(int(round(seconds)), 60)
+    if minutes < 60:
+        return f"{minutes}m {sec:02d}s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h {minutes:02d}m"
+
+
+def _print_run_times(timings: list[dict]) -> None:
+    """Small table of where the time went: one line per group, then the
+    cross-mass figures and the whole run.
+
+    compare = the group's comparison plots, read = streaming the profiles of
+    its runs, draw = the per-run plots made from them."""
+    stages = ("compare", "read", "draw")
+    width = max([len(t["label"]) for t in timings] + [len("cross-mass figures")])
+    header = (f"{'group':<{width}}  {'runs':>4}  {'profiles':>8}"
+              + "".join(f"  {c:>9}" for c in stages + ("total",)))
+    rule = "-" * len(header)
+    print("Run times")
+    print(rule)
+    print(header)
+    print(rule)
+    for t in timings:
+        cells = "".join(f"  {_fmt_seconds(t[c]):>9}" for c in stages + ("total",))
+        print(f"{t['label']:<{width}}  {t['runs']:>4}  {t['profiles']:>8}{cells}")
+    blank = "".join(f"  {'':>9}" for _ in stages)
+    print(f"{'cross-mass figures':<{width}}  {'':>4}  {'':>8}{blank}"
+          f"  {_fmt_seconds(_CROSS_SECONDS):>9}")
+    print(rule)
+    sums = "".join(
+        f"  {_fmt_seconds(sum(t[c] for t in timings)):>9}" for c in stages
+    )
+    # The total is the whole process, so it also holds start-up and imports.
+    print(f"{'total':<{width}}  {sum(t['runs'] for t in timings):>4}"
+          f"  {sum(t['profiles'] for t in timings):>8}{sums}"
+          f"  {_fmt_seconds(time.perf_counter() - _T_START):>9}")
+
+
+_TIMINGS: list[dict] = []
+try:
+    for (_research, _mass, _model, _phase), _rows in sorted(
+        _grouped.items(), key=lambda kv: _group_order(kv[0])
+    ):
+        print("\n")
+        print(f"start graphs for {_research} {_mass}M\u2609 {_model} ({_phase}) folders")
+        _timing = {
+            "label": f"{_research} {_mass}m {_model} {_phase}",
+            "runs": len(_rows), "profiles": 0,
+            "compare": 0.0, "read": 0.0, "draw": 0.0, "total": 0.0,
+        }
+        _TIMINGS.append(_timing)
+        _t_group = time.perf_counter()
+        try:
+            with utils.run_group(_research, _model, _phase):
+                plot_group(_mass, _phase, _rows, _timing)
+        finally:
+            _timing["total"] = time.perf_counter() - _t_group
+        print("\n")
+finally:
+    # Printed even when a group stopped with an error, so a long run that
+    # failed near the end still shows where its time went.
+    _print_run_times(_TIMINGS)

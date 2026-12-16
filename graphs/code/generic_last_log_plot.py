@@ -91,7 +91,8 @@ def plot(
 
     n_plotted = sum(1 for n in names
                     if profiles.get(n) is not None
-                    and hasattr(profiles[n], y_axis) and hasattr(profiles[n], x_axis))
+                    and utils.profile_column(profiles[n], y_axis) is not None
+                    and hasattr(profiles[n], x_axis))
     force_solid = n_plotted <= 1
 
     for name in names:
@@ -99,7 +100,8 @@ def plot(
         if prof is None:
             continue
 
-        if not hasattr(prof, y_axis):
+        y_data = utils.profile_column(prof, y_axis)
+        if y_data is None:
             print(f"{y_axis} is not in prof for {name}")
             continue
         if not hasattr(prof, x_axis):
@@ -107,7 +109,6 @@ def plot(
             continue
 
         x_data = getattr(prof, x_axis)
-        y_data = getattr(prof, y_axis)
 
         kwargs, is_winds, base_name = utils.get_line_kwargs(
             name, base_colors, drop_winds=all_winds, drop_post=all_post,

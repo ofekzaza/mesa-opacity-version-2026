@@ -14,8 +14,8 @@ Encoded regions
 * Temperature inversions (``gradT < 0``).
 * Density inversions (density inversion) in the outer envelope, where
   ``logRho`` increases outwards before decreasing again.
-* Porosity reduction regions (``extra_opacity_factor < 1``), when the run
-  has this column.
+* Porosity reduction regions (opacity factor below 1, ``utils.opacity_factor``), when the run
+  logs one.
 * Zones where density inversion and porosity reduction coincide keep both fills; their
   shared border is drawn as a dark solid line with an amber dashed overlay so
   both colours stay visible in thin overlap layers.
@@ -257,7 +257,7 @@ class KippenhahnCollector:
         # CHANNELS, 0 = none).  Reduced here, per profile, so the 24 channel
         # columns themselves need not stay in memory.
         self.chan_all: list[np.ndarray] = []
-        # ``None`` means this run has no extra_opacity_factor column.
+        # ``None`` means this run logs no opacity factor (utils.opacity_factor).
         # Otherwise each entry is the reduction fraction ``1 - f_kappa`` per
         # zone, with 0 where there is no reduction.
         self.red_all: list[np.ndarray | None] = []
@@ -350,13 +350,16 @@ class KippenhahnCollector:
             density_inversion = _density_inversion_mask(mass, logrho)
 
         # --- porosity reduction --------------------------------------
-        factor = _arr(prof, "extra_opacity_factor")
+        factor = utils.opacity_factor(prof)
         if factor is None:
             reduction = None
         else:
+            factor = np.nan_to_num(
+                np.asarray(factor, dtype=float), nan=0.0, posinf=0.0, neginf=0.0
+            )
             if order is not None:
                 factor = factor[order]
-            # ``_arr`` turns missing values into 0; a real opacity factor is
+            # Missing values were turned into 0; a real opacity factor is
             # always positive, so this avoids flagging NaNs as reduction.
             reduction = np.where(
                 (factor > 0.0) & (factor < REDUCTION_LIMIT),

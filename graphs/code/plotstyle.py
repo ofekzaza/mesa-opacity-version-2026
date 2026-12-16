@@ -32,6 +32,8 @@ import matplotlib.pyplot as plt
 # prefixes after stripping _reduction/_post/_suite/_default suffixes.
 MODEL_COLORS = {
     "POR": "#1F77B4",               # blue
+    "POR_instant": "#17BECF",       # cyan
+    "POR_relax": "#9467BD",         # purple
     "mlt++": "#2CA02C",             # green
     "SAR_2": "#FF7F0E",             # orange
     "SAR_5": "#D62728",             # red
