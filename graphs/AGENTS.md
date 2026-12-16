@@ -17,6 +17,14 @@ research, the layout and how runs are named.
 Python 3.12 via `uv`: set up with `uv sync`, run with `uv run <script>`. Plots
 use the headless `Agg` backend.
 
+**Speed.** Each figure is saved as PNG and PDF; `PLOT_FORMATS=png` skips the
+PDFs while iterating. In the PDFs the heatmap and Kippenhahn colour maps are
+stored as 300-dpi images (`rasterized=True`), because a vector cell per zone
+per profile takes minutes to write; lines, axes and text stay vector. The
+Kippenhahn region search is compiled with `numba` (without it the plots are
+the same, only slower). `HEATMAP_DEBUG_JSON=1` dumps each heatmap matrix to
+`./tmp.json`.
+
 **Run lookup.** The plot modules find a run with `utils.run_dir(mass, name)`
 and know nothing about the folder layout. `main.py` sets the area, model and
 phase of each group with `utils.run_group(...)`. Run on their own, the modules

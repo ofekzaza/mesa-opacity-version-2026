@@ -37,6 +37,14 @@ import matplotlib.patheffects as pe
 from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.patches import Patch
 
+try:
+    from numba import njit
+except ImportError:  # the diagrams still come out the same, only slower
+    print("kippenhahn_plot: numba not installed, region searches will be slow")
+
+    def njit(*_args, **_kwargs):
+        return lambda fn: fn
+
 import utils
 import plotstyle
 
@@ -245,7 +253,9 @@ class KippenhahnCollector:
         self.mix_all: list[np.ndarray] = []
         self.burn_all: list[np.ndarray] = []
         self.inv_all: list[np.ndarray] = []
-        self.eps_all: list[np.ndarray] = []
+        # Strongest eligible reaction channel per zone (1-based index into
+        # CHANNELS, 0 = none).  Reduced here, per profile, so the 24 channel
+        # columns themselves need not stay in memory.
         self.chan_all: list[np.ndarray] = []
         # ``None`` means this run has no extra_opacity_factor column.
         # Otherwise each entry is the reduction fraction ``1 - f_kappa`` per
@@ -312,6 +322,13 @@ class KippenhahnCollector:
                 if order is not None:
                     a = a[order]
                 chans[:, ci] = np.clip(a, 0.0, None)
+        # Strongest eligible channel per zone (Julia-style local share
+        # threshold), 0 = none.
+        elig = chans >= CHANNEL_MIN_SHARE * np.maximum(eps, 1e-300)[:, None]
+        elig &= chans > 0.0
+        chan_mask = elig.any(axis=1) & (eps > self.burn_threshold)
+        chan_idx = np.argmax(np.where(elig, chans, 0.0), axis=1) + 1
+        chan_idx[~chan_mask] = 0
 
         # --- inversion ------------------------------------------------
         grad_t = _arr(prof, "gradT")
@@ -353,8 +370,7 @@ class KippenhahnCollector:
         self.mix_all.append(mix)
         self.burn_all.append(burn)
         self.inv_all.append(inversion)
-        self.eps_all.append(eps)
-        self.chan_all.append(chans)
+        self.chan_all.append(chan_idx.astype(np.int8))
         self.red_all.append(reduction)
         self.dens_inv_all.append(density_inversion)
 
@@ -427,16 +443,10 @@ class KippenhahnCollector:
         burn_grid, mix_grid, inv_grid, dens_inv_grid, red_grid = build_grids(y)
 
         # Per-channel overlay grid: strongest eligible channel per cell
-        # (Julia-style local share threshold), 0 = none.
+        # (found per zone in consume()), 0 = none.
         chan_grid = np.zeros((len(y), len(mn)), dtype=int)
         for j, m in enumerate(mass_all):
-            chans = self.chan_all[order[j]]
-            epsj = self.eps_all[order[j]]
-            elig = chans >= CHANNEL_MIN_SHARE * np.maximum(epsj, 1e-300)[:, None]
-            elig &= chans > 0.0
-            mask = elig.any(axis=1) & (epsj > self.burn_threshold)
-            idx = np.argmax(np.where(elig, chans, 0.0), axis=1) + 1
-            idx[~mask] = 0
+            idx = self.chan_all[order[j]]
             chan_grid[:, j] = np.nan_to_num(
                 _map_to_grid(m, idx.astype(float), y), nan=0.0
             ).astype(int)
@@ -582,6 +592,9 @@ class KippenhahnCollector:
                 x, y, chan_plot, cmap=CHANNEL_CMAP,
                 vmin=0.5, vmax=len(CHANNELS) + 0.5,
                 shading="nearest", alpha=0.30, zorder=1.7,
+                # One image in vector output (PDF) instead of a shape per
+                # cell: faster to write and free of seams between cells.
+                rasterized=True,
             )
         present_channels = sorted(
             int(v) for v in np.unique(chan_grid[np.isfinite(chan_plot)])
@@ -921,24 +934,21 @@ def _grid_pixels(ax, mask, x, y):
     return pos, ax.transData.transform(idxxy)
 
 
-def _inside_grid(mask, x, y, dd):
-    """Boolean array: which data points (dd) fall inside the mask grid.
+def _rings_inside_grid(mask, x, y, vx, vy):
+    """Which probe rings lie completely inside the mask.
 
-    Points outside the plotted time/mass domain are rejected outright on both
-    ends (not just clipped to an edge cell), so symbols never spill outside
-    the axis or the relevant zone.
+    ``vx`` and ``vy`` hold the data coordinates of the ring points, one row
+    per ring.  A ring with any point outside the plotted time/mass domain is
+    rejected outright on both ends (not just clipped to an edge cell), so
+    symbols never spill outside the axis or the relevant zone.
     """
-    vx = dd[:, 0]
-    vy = dd[:, 1]
-    if np.any(vx < float(np.min(x))) or np.any(vx > float(np.max(x))):
-        return np.zeros(len(dd), dtype=bool)
-    if np.any(vy < float(np.min(y))) or np.any(vy > float(np.max(y))):
-        return np.zeros(len(dd), dtype=bool)
-    ix = np.searchsorted(x, vx)
-    iy = np.searchsorted(y, vy)
-    ix = np.clip(ix, 0, len(x) - 1)
-    iy = np.clip(iy, 0, len(y) - 1)
-    return mask[iy, ix]
+    outside = (
+        (vx < float(np.min(x))).any(axis=1) | (vx > float(np.max(x))).any(axis=1)
+        | (vy < float(np.min(y))).any(axis=1) | (vy > float(np.max(y))).any(axis=1)
+    )
+    ix = np.clip(np.searchsorted(x, vx), 0, len(x) - 1)
+    iy = np.clip(np.searchsorted(y, vy), 0, len(y) - 1)
+    return mask[iy, ix].all(axis=1) & ~outside
 
 
 def _place_texture(ax, mask, x, y, *, probe_px, gap_px, target, seed, max_attempts):
@@ -972,18 +982,27 @@ def _place_texture(ax, mask, x, y, *, probe_px, gap_px, target, seed, max_attemp
     # render up to ~1.4x their probe radius, so require the ring to fit
     # comfortably inside the mask rather than exactly at its edge.
     check_radius = probe * 1.6
+    ring_dx = check_radius * np.cos(ring)
+    ring_dy = check_radius * np.sin(ring)
     while len(accepted) < target and attempts < max_attempts:
         batch_x = rng.uniform(xmin, xmax, size=2048)
         batch_y = rng.uniform(ymin, ymax, size=2048)
-        for px0, py0 in zip(batch_x, batch_y):
+        # The ring test does not depend on earlier candidates, so it is done
+        # for the whole batch in one transform (one row per candidate).  Only
+        # the spacing test below has to run candidate by candidate.
+        sx = batch_x[:, None] + ring_dx[None, :]
+        sy = batch_y[:, None] + ring_dy[None, :]
+        dd = inv.transform(np.column_stack([sx.ravel(), sy.ravel()]))
+        ring_ok = _rings_inside_grid(
+            mask, x, y, dd[:, 0].reshape(sx.shape), dd[:, 1].reshape(sx.shape)
+        )
+        for k in range(len(batch_x)):
             attempts += 1
             if attempts > max_attempts or len(accepted) >= target:
                 break
-            sx = px0 + check_radius * np.cos(ring)
-            sy = py0 + check_radius * np.sin(ring)
-            dd = inv.transform(np.column_stack([sx, sy]))
-            if not _inside_grid(mask, x, y, dd).all():
+            if not ring_ok[k]:
                 continue
+            px0, py0 = batch_x[k], batch_y[k]
             if accepted:
                 a = np.asarray(accepted)
                 if np.min((a[:, 0] - px0) ** 2 + (a[:, 1] - py0) ** 2) < min2:
@@ -992,28 +1011,96 @@ def _place_texture(ax, mask, x, y, *, probe_px, gap_px, target, seed, max_attemp
     return np.asarray(accepted)
 
 
-def _components(mask):
-    """Connected components (8-neighbour) of a boolean grid."""
+@njit(cache=True)
+def _flood_fill(mask):
+    """Depth-first search for the 8-neighbour connected regions of ``mask``.
+
+    Returns ``(rows, cols, starts)``: the cells of every region one after the
+    other, and the offset at which each region begins (with the total as a
+    last entry).  Compiled with numba, because this walks the grid cell by
+    cell and the grid has one column per saved profile.
+
+    The order is part of the result: regions come in row-major order of
+    their first cell, and the cells of a region in the order the search
+    visits them.  Symbol and label placement average over the cells and break
+    ties by this order, so changing it can move a symbol.
+    """
     h, w = mask.shape
-    seen = np.zeros_like(mask, dtype=bool)
-    comps = []
-    for si, sj in zip(*np.where(mask & ~seen)):
-        stack = [(si, sj)]
-        comp = []
-        while stack:
-            i, j = stack.pop()
-            if seen[i, j]:
+    n = 0
+    for i in range(h):
+        for j in range(w):
+            if mask[i, j]:
+                n += 1
+    rows = np.empty(n, dtype=np.int64)
+    cols = np.empty(n, dtype=np.int64)
+    starts = np.empty(n + 1, dtype=np.int64)
+    seen = np.zeros((h, w), dtype=np.bool_)
+    stack = np.empty(1024, dtype=np.int64)  # flattened cell indices
+    filled = 0
+    n_regions = 0
+    for si in range(h):
+        for sj in range(w):
+            if not mask[si, sj] or seen[si, sj]:
                 continue
-            seen[i, j] = True
-            comp.append((i, j))
-            for di in (-1, 0, 1):
-                for dj in (-1, 0, 1):
-                    ni, nj = i + di, j + dj
-                    if (0 <= ni < h and 0 <= nj < w
-                            and mask[ni, nj] and not seen[ni, nj]):
-                        stack.append((ni, nj))
-        comps.append(comp)
-    return comps
+            starts[n_regions] = filled
+            n_regions += 1
+            stack[0] = si * w + sj
+            top = 1
+            while top > 0:
+                top -= 1
+                cell = stack[top]
+                i = cell // w
+                j = cell - i * w
+                if seen[i, j]:
+                    continue
+                seen[i, j] = True
+                rows[filled] = i
+                cols[filled] = j
+                filled += 1
+                for di in (-1, 0, 1):
+                    ni = i + di
+                    if ni < 0 or ni >= h:
+                        continue
+                    for dj in (-1, 0, 1):
+                        nj = j + dj
+                        if nj < 0 or nj >= w:
+                            continue
+                        if mask[ni, nj] and not seen[ni, nj]:
+                            if top == stack.size:
+                                bigger = np.empty(2 * stack.size, dtype=np.int64)
+                                bigger[:top] = stack[:top]
+                                stack = bigger
+                            stack[top] = ni * w + nj
+                            top += 1
+    starts[n_regions] = filled
+    return rows, cols, starts[:n_regions + 1]
+
+
+def _components(mask):
+    """Connected components (8-neighbour) of a boolean grid, each as a
+    ``(rows, cols)`` pair of index arrays (see ``_flood_fill`` for the order)."""
+    rows, cols, starts = _flood_fill(np.ascontiguousarray(mask, dtype=np.bool_))
+    return [
+        (rows[a:b], cols[a:b]) for a, b in zip(starts[:-1], starts[1:])
+    ]
+
+
+def _nearest_cells(rows, cols, xs, ys, cx, cy, count):
+    """Positions (into ``rows``/``cols``) of the ``count`` cells closest to
+    ``(cx, cy)``, nearest first; equally distant cells keep their order."""
+    def distance2(k):
+        return (xs[cols[k]] - cx) ** 2 + (ys[rows[k]] - cy) ** 2
+
+    candidates = range(len(rows))
+    if len(rows) > count:
+        # Shortlist with one array expression, then rank the shortlist with
+        # the exact per-cell distance.  The shortlist reaches a hair past the
+        # count-th distance, so rounding differences between the two ways of
+        # computing it cannot drop a cell.
+        d2 = (xs[cols] - cx) ** 2 + (ys[rows] - cy) ** 2
+        cut = np.partition(d2, count - 1)[count - 1]
+        candidates = np.flatnonzero(d2 <= cut * (1.0 + 1e-9) + 1e-300)
+    return sorted(candidates, key=distance2)[:count]
 
 
 def _force_per_component(ax, mask, x, y, radius_px, gap_px, seed=5):
@@ -1026,20 +1113,15 @@ def _force_per_component(ax, mask, x, y, radius_px, gap_px, seed=5):
     accepted = []
     xs = np.asarray(x)
     ys = np.asarray(y)
-    for comp in _components(mask):
-        if len(comp) < 4:
+    for rows, cols in _components(mask):
+        if len(rows) < 4:
             continue
-        rows = np.array([p[0] for p in comp])
-        cols = np.array([p[1] for p in comp])
         cx = float(np.mean(xs[cols]))
         cy = float(np.mean(ys[rows]))
         # candidates near the component centroid
-        order = sorted(
-            comp,
-            key=lambda ij: (xs[ij[1]] - cx) ** 2 + (ys[ij[0]] - cy) ** 2,
-        )
         placed = False
-        for i, j in order[:60]:
+        for k in _nearest_cells(rows, cols, xs, ys, cx, cy, 60):
+            i, j = rows[k], cols[k]
             sx, sy = ax.transData.transform((xs[j], ys[i]))
             dd = inv.transform(np.column_stack(
                 [sx + probe * np.cos(ring), sy + probe * np.sin(ring)]
@@ -1169,7 +1251,6 @@ def _label_positions(ax, chan_grid, x, y, present_channels, min_cells=150):
       4. If neither yields a point inside the zone, skip the title
          (legend-only).
     """
-    h, w = chan_grid.shape
     xs = np.asarray(x)
     ys = np.asarray(y)
     labels: dict[int, tuple[float, float]] = {}
@@ -1183,40 +1264,18 @@ def _label_positions(ax, chan_grid, x, y, present_channels, min_cells=150):
         # label, prefer the one that extends farthest back in time (largest
         # max ttl) so final-snapshot strips don't steal the title from the
         # real zone.
-        seen = np.zeros_like(mask, dtype=bool)
-        comps = []
-        for start_i, start_j in zip(*np.where(mask & ~seen)):
-            stack = [(start_i, start_j)]
-            comp = []
-            while stack:
-                i, j = stack.pop()
-                if seen[i, j]:
-                    continue
-                seen[i, j] = True
-                comp.append((i, j))
-                for di in (-1, 0, 1):
-                    for dj in (-1, 0, 1):
-                        ni, nj = i + di, j + dj
-                        if (0 <= ni < h and 0 <= nj < w
-                                and mask[ni, nj] and not seen[ni, nj]):
-                            stack.append((ni, nj))
-            if len(comp) >= min_cells:
-                comps.append(comp)
+        comps = [c for c in _components(mask) if len(c[0]) >= min_cells]
         if not comps:
             continue
         # Among large-enough components, prefer the one with the largest
         # graph-area: spread in log10(ttl) times spread in enclosed mass (the
         # visually dominant zone on the log-time diagram).
         def score(c):
-            cols_c = np.array([c_j for _, c_j in c])
-            rows_c = np.array([c_i for c_i, _ in c])
+            rows_c, cols_c = c
             logttl = np.log10(xs[cols_c])
             return (logttl.max() - logttl.min()) * (ys[rows_c].max() - ys[rows_c].min())
 
-        best = max(comps, key=score)
-
-        rows = np.array([p[0] for p in best])
-        cols = np.array([p[1] for p in best])
+        rows, cols = max(comps, key=score)
 
         # 1. desired x by today's method (linear mean over the zone)
         x_des = float(np.mean(xs[cols]))

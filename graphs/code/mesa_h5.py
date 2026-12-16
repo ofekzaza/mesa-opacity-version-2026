@@ -64,6 +64,53 @@ def _header_value(value):
     return value
 
 
+def _column_names(f):
+    """Column names of an open log file, spelled as mesa_reader spells them
+    (numpy.genfromtxt names=True)."""
+    raw_names = [n.decode() if isinstance(n, bytes) else str(n) for n in f["column_names"][()]]
+    return NameValidator()(raw_names)
+
+
+# Column spellings that MesaData would use for a key before looking in the
+# header (see MesaData._log_version / _ln_version).
+_COLUMN_PREFIXES = ("", "log_", "log", "lg_", "lg", "ln_", "ln")
+
+
+def first_row_and_header(file_name, column, header_key):
+    """(first row of `column`, header item `header_key`) of one profile file,
+    read without loading the whole table.
+
+    Returns the same two values as ``p = MesaData(file_name)``,
+    ``getattr(p, column)[0]`` and ``getattr(p, header_key)``.  Returns None
+    whenever that shortcut is not plainly safe (ASCII file, unreadable file,
+    missing column or header item, a column that shadows the header item, a
+    history file); the caller then reads the file with MesaData as usual.
+    """
+    path = resolve(file_name)
+    if not path.endswith(".h5"):
+        return None
+    try:
+        with h5py.File(path, "r") as f:
+            names = list(_column_names(f))
+            data = f["data"]
+            if (
+                column not in names
+                or "model_number" in names  # history: rows may be dropped
+                or any(prefix + header_key in names for prefix in _COLUMN_PREFIXES)
+                or header_key not in f.attrs
+                or data.ndim != 2
+                or data.shape[0] < 1
+            ):
+                return None
+            j = names.index(column)
+            value = np.float64(data[0, j])
+            if bool(f["column_is_int"][j]):
+                value = np.int64(value)
+            return value, _header_value(f.attrs[header_key])
+    except Exception:
+        return None
+
+
 class MesaData:
     """A history or profile file; HDF5 when available, otherwise ASCII.
 
@@ -71,6 +118,10 @@ class MesaData:
     ``header_data``, ``header_names``, ``data(key)``, ``header(key)``,
     attribute access (``prof.logT``, ``prof.model_number``), the log/ln
     fallbacks, and duplicate history rows from restarts removed.
+
+    Header items are read from the file when first asked for, not when the
+    file is opened: a profile has ~50 of them and reading them all costs more
+    than reading the table, while the plots use one or two.
     """
 
     def __new__(cls, file_name=os.path.join(".", "LOGS", "history.data"), file_type=None):
@@ -81,19 +132,20 @@ class MesaData:
     def __init__(self, file_name=os.path.join(".", "LOGS", "history.data"), file_type=None):
         self.file_name = resolve(file_name)
         self.file_type = "log"
+        self._header_cache = {}
+        self._header_complete = False
         self.read_data()
 
     def read_data(self):
         with h5py.File(self.file_name, "r") as f:
-            raw_names = [n.decode() if isinstance(n, bytes) else str(n) for n in f["column_names"][()]]
+            names = _column_names(f)
             is_int = np.asarray(f["column_is_int"][()], dtype=bool)
             values = np.asarray(f["data"][()], dtype=np.float64)
             self.header_names = list(f.attrs.keys())
-            self.header_data = {k: _header_value(f.attrs[k]) for k in self.header_names}
+        self._header_cache = {}
+        self._header_complete = False
         if values.ndim == 1:
-            values = values.reshape(-1, len(raw_names))
-        # same column names as mesa_reader (numpy.genfromtxt names=True)
-        names = NameValidator()(raw_names)
+            values = values.reshape(-1, len(names))
         dtype = np.dtype([(n, np.int64 if i else np.float64) for n, i in zip(names, is_int)])
         bulk = np.empty(values.shape[0], dtype=dtype)
         for j, n in enumerate(names):
@@ -127,10 +179,25 @@ class MesaData:
             return np.log(self.bulk_data[self._exp_version(key)])
         raise KeyError("'" + str(key) + "' is not a valid data type.")
 
+    @property
+    def header_data(self):
+        """Every header item, as a dict in ``header_names`` order."""
+        if not self._header_complete:
+            with h5py.File(self.file_name, "r") as f:
+                self._header_cache = {
+                    k: self._header_cache[k] if k in self._header_cache else _header_value(f.attrs[k])
+                    for k in self.header_names
+                }
+            self._header_complete = True
+        return self._header_cache
+
     def header(self, key):
         if not self.in_header(key):
             raise KeyError("'" + str(key) + "' is not a valid header name.")
-        return self.header_data[key]
+        if key not in self._header_cache:
+            with h5py.File(self.file_name, "r") as f:
+                self._header_cache[key] = _header_value(f.attrs[key])
+        return self._header_cache[key]
 
     def is_history(self):
         return "model_number" in self.bulk_names

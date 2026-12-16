@@ -322,6 +322,15 @@ def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
             raw = []
             missing = False
             for f_path in prof_files:
+                # The mass curve needs one number and the age per profile, so
+                # read just those; other files and quantities load in full.
+                quick = (
+                    mr.first_row_and_header(f_path, y_axis, "star_age")
+                    if y_axis == "mass" else None
+                )
+                if quick is not None:
+                    raw.append((quick[1], quick[0]))
+                    continue
                 try:
                     prof = mr.MesaData(f_path)
                 except Exception:

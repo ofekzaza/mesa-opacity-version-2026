@@ -126,9 +126,12 @@ def _render_heatmap(
             common_y, y_data[sort_idx], val_data[sort_idx], left=np.nan, right=np.nan
         )
 
-    # Save raw matrix for debugging
-    with open("tmp.json", "w") as f:
-        json.dump(np.where(np.isnan(DATA), None, DATA).tolist(), f)
+    # Debugging aid: HEATMAP_DEBUG_JSON=1 dumps the raw matrix to ./tmp.json
+    # (off by default: it is slow for long runs, and every heatmap overwrites
+    # the same file).
+    if os.environ.get("HEATMAP_DEBUG_JSON"):
+        with open("tmp.json", "w") as f:
+            json.dump(np.where(np.isnan(DATA), None, DATA).tolist(), f)
 
     for x_axis in ("model_number", "star_age"):
         _draw_heatmap(
@@ -221,7 +224,11 @@ def _draw_heatmap(
         ax.invert_xaxis()
         ax.set_xscale("log")
 
-    plt.pcolormesh(x_plot_axis, common_y, data_for_plot, cmap=cmap, norm=norm, shading="nearest")
+    # rasterized: in vector output (PDF) the map is stored as one image at the
+    # save dpi.  As vector cells it is millions of shapes, which takes minutes
+    # to write and shows seams between cells; axes, lines and text stay vector.
+    plt.pcolormesh(x_plot_axis, common_y, data_for_plot, cmap=cmap, norm=norm,
+                   shading="nearest", rasterized=True)
 
     min_rhos = np.array([np.min(Y_sorted[k]) for k in range(n_v)])
     max_rhos = np.array([np.max(Y_sorted[k]) for k in range(n_v)])

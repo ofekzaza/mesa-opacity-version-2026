@@ -5,6 +5,9 @@
 */photos
 .mesa_temp_cache
 *.pyc
+# numba's compiled-function cache (written next to the .pyc files)
+*.nbi
+*.nbc
 backup.git/
 tmp.json
 star
@@ -47,3 +50,7 @@ articles/
 **.h5
 graphs/_legacy_code/**
 rerun_from_photo_log.txt
+runs/POR/_dev/
+runs/POR/_designs/
+run_log.txt
+.claude/
