@@ -36,8 +36,7 @@ import utils
 
 def plot_hr_diagram(mass: int, names: list[str], phase: str = ""):
     base_colors = {}
-    phase_suffix = f"_{phase}" if phase else ""
-    fig, ax = plt.subplots(figsize=(7.0, 5.0))
+    fig, ax = plt.subplots(figsize=(plotstyle.COLUMN_WIDTH, 3.4))
 
     # If every plotted run shares a trait, drop the redundant suffix word.
     all_winds = all("" in n for n in names)
@@ -50,6 +49,10 @@ def plot_hr_diagram(mass: int, names: list[str], phase: str = ""):
         try:
             # Load the history data
             history = mr.MesaData(path)
+            if len(history.log_Teff) < 2:
+                # A run that stopped at its first model has no track to draw.
+                print(f"    hr_diagram: {name} has no track, skipping")
+                continue
 
             kwargs, is_winds, base_name = utils.get_line_kwargs(
                 name, base_colors,
@@ -64,26 +67,32 @@ def plot_hr_diagram(mass: int, names: list[str], phase: str = ""):
                 base_colors[base_name] = color
 
             ax.plot(history.log_Teff[-1], history.log_L[-1], "s",
-                    color=color, markersize=4.5, markeredgecolor="white",
-                    markeredgewidth=0.6, zorder=4)
+                    color=color, markersize=3.6, markeredgecolor="white",
+                    markeredgewidth=0.5, zorder=4)
             ax.plot(history.log_Teff[0], history.log_L[0], "o",
-                    color=color, markersize=4.5, mfc="none",
+                    color=color, markersize=3.6, mfc="none",
                     markeredgewidth=0.8, zorder=4)
         except FileNotFoundError:
             print(f"Warning: {path} not found. Skipping.")
 
     # Customize the plot
-    ax.set_xlabel(r"$\log\,(T_{\mathrm{eff}}/\mathrm{K})$")
-    ax.set_ylabel(r"$\log\,(L/L_\odot)$")
+    ax.set_xlabel(r"$\log(T_{\mathrm{eff}}/\mathrm{K})$")
+    ax.set_ylabel(r"$\log(L/L_\odot)$")
     # HR diagrams have Teff decreasing to the right
     ax.invert_xaxis()
     plotstyle.grid(ax)
-    plotstyle.legend(ax, fontsize=8)
+    handles, _labels = ax.get_legend_handles_labels()
+    if not handles:
+        plt.close(fig)
+        return
+    handles += plotstyle.end_marker_handles("Start", "End")
+    plotstyle.legend_above(ax, handles=handles)
+    fig.tight_layout()
 
     # Save the plot
     out_dir = os.path.join(
         utils.plots_base_dir(mass, phase),
-        f"plot{mass}m{phase_suffix}", "general",
+        "general",
     )
     os.makedirs(out_dir, exist_ok=True)
     out_path = os.path.join(out_dir, "hr_diagram_comparison.png")

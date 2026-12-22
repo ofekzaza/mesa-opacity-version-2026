@@ -55,3 +55,7 @@ runs/POR/_designs/
 run_log.txt
 .claude/
 run_summary*.md
+README_archive.txt
+run_log_fornax_20261217.txt
+run_times_summary.xlsx
+graphs/code/_test_run.py

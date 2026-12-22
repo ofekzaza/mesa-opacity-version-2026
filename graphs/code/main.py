@@ -297,7 +297,6 @@ def plot_group(mass, phase, rows: list[Run], timing: dict) -> None:
         generic_last_log_plot.plot_generic_last_log_plot(
             mass, phase_names,
             x_axis="logR", x_units="", phase=phase,
-            inverse_x=True,
             _preloaded=preloaded,
         )
     except Exception as e:
@@ -340,11 +339,13 @@ def plot_group(mass, phase, rows: list[Run], timing: dict) -> None:
         if "POR" in name:
             hm_value_axes = [
                 "extra_opacity_factor",
+                "opacity_reduction",
                 "logT",
                 "L_div_Ledd_effective",
             ]
             hm_normalize_map = {
                 "extra_opacity_factor": True,
+                "opacity_reduction": False,
                 "logT": False,
                 "L_div_Ledd_effective": False,
             }

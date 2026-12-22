@@ -25,6 +25,52 @@ Kippenhahn region search is compiled with `numba` (without it the plots are
 the same, only slower). `HEATMAP_DEBUG_JSON=1` dumps each heatmap matrix to
 `./tmp.json`.
 
+**Publication style.** The figures are meant to go into a two-column journal
+paper as they are. `plotstyle.py` holds what they share:
+
+- *Print size.* A figure is drawn at the size it is printed at:
+  `plotstyle.COLUMN_WIDTH` (3.4 in, one column) or `plotstyle.FULL_WIDTH`
+  (7.1 in, both columns). Text is 8 to 9 pt at that size, so include a figure
+  in the paper at its natural size (`\columnwidth` or `\textwidth`); scaling
+  it down makes the text too small to read. One-column figures: the profile
+  comparisons, per-mass HR diagram, evolution plots, heatmaps, composition
+  plots and the prescription figure. Full width: the cross-mass HR and
+  radius-time figures, the Kippenhahn diagram and the logT-logRho diagram.
+- *Font.* STIX (Times-like, ships with matplotlib), embedded in the PDFs as
+  TrueType.
+- *Schemes.* Each scheme has a colour (`MODEL_COLORS`) and a dash pattern
+  (`MODEL_LINESTYLES`), so curves can be told apart without colour. A new
+  scheme needs an entry in both.
+- *Markers.* The open circle and filled square at the ends of a curve are
+  named in the legend (surface/centre for profiles, start/end for tracks);
+  convective stretches of a profile get a soft band behind the line.
+- *Names.* Axis labels come from `utils.pretty_axises`. `L_div_Ledd_effective`
+  is written as Gamma_eff, the opacity factor as f_kappa, and the reversed
+  time axis as "Time left to the end of the run", as in the paper.
+- *Fixed ranges.* The Eddington-ratio axes and the Gamma_eff heatmap use a
+  fixed range (0 to 2, centred on 1 in the heatmap), so that a few extreme
+  zones don't flatten the plot and two runs can be compared panel to panel.
+  The data is not changed: curves run off the frame, the colour bar shows an
+  arrow, and the comparison plots print the full span of the data.
+- *POR strength.* The opacity factor has two heatmaps: the factor itself
+  (`extra_opacity_factor`) and the reduction, one minus the factor, on a
+  logarithmic scale fixed at 0.01 to 100 per cent (`opacity_reduction`), with
+  zones that have no reduction in grey. The Kippenhahn diagram shades POR
+  zones in three bands (below 1, 1 to 10, above 10 per cent).
+- *Thresholds.* The Gamma_eff heatmap outlines where the ratio crosses 1 and,
+  for a POR run, the run's own threshold. `utils.por_threshold` reads that
+  from the run (inlist `x_ctrl(1)`, or the `threshold` parameter of the old
+  hook). An outline shorter than 4 pt on the page (a crossing in one or two
+  cells) is not drawn.
+- *Density inversions in the heatmaps.* The maps place each zone by its
+  density. In a density inversion the star reaches one density in several
+  layers, and the map has room for one value there: it keeps the strongest
+  (highest Gamma_eff, strongest reduction; `HEAT_MAP._on_grid`). Sorting the
+  zones by density instead interleaves the layers and draws stripes.
+- *Log time axis.* On "time left" heatmaps the border between two profiles'
+  columns is half way between them on the log axis. The last profile (zero
+  time left) is not on the axis.
+
 **Run lookup.** The plot modules find a run with `utils.run_dir(mass, name)`
 and know nothing about the folder layout. `main.py` sets the area, model and
 phase of each group with `utils.run_group(...)`. Run on their own, the modules

@@ -45,18 +45,93 @@ PHASES = {
     "ZAMS": "POR_post",
 }
 
-# One clearly different colour per mass.  The same mapping is used for both
-# the PMS and ZAMS figures, so a colour always means the same mass.
-MASS_COLOURS = {
-    30: "#1F77B4",   # blue
-    40: "#FF7F0E",   # orange
-    50: "#2CA02C",   # green
-    60: "#D62728",   # red
-    70: "#9467BD",   # purple
-    80: "#8C564B",   # brown
-    90: "#E377C2",   # pink
-    100: "#17BECF",  # cyan
-}
+# The masses are an ordered quantity, so they get an ordered colour scale:
+# dark for the lowest mass, light for the highest.  The order survives
+# greyscale printing and colour-blind viewing, which a set of unrelated
+# colours does not.  The light end of the map is left out (too pale on white).
+MASS_CMAP = "plasma"
+MASS_CMAP_RANGE = (0.0, 0.86)
+
+FIGSIZE = (plotstyle.FULL_WIDTH, 4.1)
+# Fraction of the figure width used by the axes; the rest holds the legends.
+AXES_RIGHT = 0.83
+
+
+def mass_colour(mass, masses):
+    """Colour of one mass on the ordered scale spanned by ``masses``."""
+    ordered = sorted(masses)
+    lo, hi = MASS_CMAP_RANGE
+    if len(ordered) < 2:
+        return plt.get_cmap(MASS_CMAP)(0.5 * (lo + hi))
+    frac = ordered.index(mass) / (len(ordered) - 1)
+    return plt.get_cmap(MASS_CMAP)(lo + (hi - lo) * frac)
+
+
+# Phases whose start is marked on the tracks (MESA phase_of_evolution codes):
+# pre-MS, ZAMS, TAMS, start and end of core helium burning.  The later
+# burning stages all begin at nearly the same place on these diagrams, where
+# their markers only pile up on each other; the end of the run is marked
+# there instead.
+MARKED_PHASES = (2, 3, 5, 7, 8)
+END_MARKER = ("End of run", "*", 6.5)
+
+
+def draw_phase_markers(ax, x, y, changes, new_phases, colour, used_phases):
+    """Mark where the phases in MARKED_PHASES begin on one track, and where
+    the track ends.
+
+    The marker shape is the phase and its fill is the colour of the track
+    (the mass), so the two readings never compete."""
+    ax.plot(x[-1], y[-1], END_MARKER[1], markersize=END_MARKER[2],
+            markerfacecolor=colour, markeredgecolor="black",
+            markeredgewidth=0.5, zorder=5.5)
+    if changes is None:
+        return
+    for i, code in zip(changes, new_phases):
+        code = int(code)
+        if code not in MARKED_PHASES:
+            continue
+        _label, _colour, marker, _alpha, size = utils.PHASE_INFO.get(
+            code, (f"phase {code}", "#333333", "o", 1.0, 4.6)
+        )
+        ax.plot(x[i], y[i], marker, markersize=size, markerfacecolor=colour,
+                markeredgecolor="black", markeredgewidth=0.5, zorder=5)
+        used_phases.add(code)
+
+
+def side_legends(fig, ax, mass_handles, mass_labels, used_phases):
+    """Mass legend (top) and phase legend (bottom) right of the axes."""
+    mass_leg = ax.legend(
+        handles=mass_handles, labels=mass_labels, loc="upper left",
+        bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0,
+        title="Initial mass", title_fontsize=8, fontsize=8,
+        handlelength=2.2,
+    )
+    mass_leg.set_in_layout(False)
+    if used_phases:
+        ax.add_artist(mass_leg)
+        phase_handles = [
+            plt.Line2D(
+                [], [], linestyle="none", marker=style[2],
+                markerfacecolor="#BBBBBB", markeredgecolor="black",
+                markeredgewidth=0.5, markersize=style[4], label=style[0],
+            )
+            for code, style in sorted(utils.PHASE_INFO.items())
+            if code in used_phases
+        ]
+        phase_handles.append(plt.Line2D(
+            [], [], linestyle="none", marker=END_MARKER[1],
+            markerfacecolor="#BBBBBB", markeredgecolor="black",
+            markeredgewidth=0.5, markersize=END_MARKER[2],
+            label=END_MARKER[0],
+        ))
+        phase_leg = ax.legend(
+            handles=phase_handles, loc="lower left",
+            bbox_to_anchor=(1.02, 0.0), borderaxespad=0.0,
+            title="Phase reached", title_fontsize=8, fontsize=7.5,
+        )
+        phase_leg.set_in_layout(False)
+    fig.tight_layout(rect=[0, 0, AXES_RIGHT, 1])
 
 
 # ---------------------------------------------------------------------------
@@ -104,15 +179,6 @@ def hd_limit_curve(log_teff, hd=HD_LIMIT):
     )
 
 
-def _mass_colour(mass, masses):
-    if mass in MASS_COLOURS:
-        return MASS_COLOURS[mass]
-    # Fallback for masses outside the standard table.
-    sample = np.linspace(0.05, 0.95, len(masses))
-    idx = list(masses).index(mass)
-    return plt.cm.viridis(float(sample[idx]))
-
-
 def load_track(mass: int, suffix: str):
     """Return (log_Teff, log_L, phase-change indices) for one run.
 
@@ -151,10 +217,8 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
     if phase not in PHASES:
         raise ValueError(f"unknown phase {phase!r}; choose from {sorted(PHASES)}")
     suffix = PHASES[phase]
-    phase_label = phase
 
-    fig, ax = plt.subplots(figsize=(8.4, 5.2))
-    plotted = 0
+    fig, ax = plt.subplots(figsize=FIGSIZE)
     used_phases: set[int] = set()
     mass_handles = []
     plotted_masses = []
@@ -163,30 +227,14 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
         if track is None:
             continue
         teff, lum, changes, new_phases = track
-        colour = _mass_colour(mass, masses)
-        (track_line,) = ax.plot(
-            teff, lum, color=colour, linewidth=1.8, alpha=0.95,
-        )
+        colour = mass_colour(mass, masses)
+        (track_line,) = ax.plot(teff, lum, color=colour, linewidth=1.1)
         mass_handles.append(track_line)
         plotted_masses.append(mass)
-        # Mark where each evolutionary phase begins (column
-        # phase_of_evolution changes value) with a distinct marker per phase.
-        if changes is not None and len(changes):
-            for i, code in zip(changes, new_phases):
-                code = int(code)
-                _label, colour, marker, alpha, size = utils.PHASE_INFO.get(
-                    code, (f"phase {code}", "#333333", "o", 1.0, 5.3)
-                )
-                # Solid marker, no halo ring (a white rim would erase the
-                # line/background around the marker).
-                ax.plot(teff[i], lum[i], marker, color=colour,
-                        markersize=size, markerfacecolor=colour,
-                        markeredgecolor=colour, markeredgewidth=0.8,
-                        alpha=alpha, zorder=5)
-                used_phases.add(code)
-        plotted += 1
+        draw_phase_markers(ax, teff, lum, changes, new_phases, colour,
+                           used_phases)
 
-    if plotted == 0:
+    if not plotted_masses:
         plt.close(fig)
         print(f"    HR comparison: nothing to plot for phase={phase}")
         return None
@@ -200,52 +248,23 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
         teff_grid,
         hd_limit_curve(teff_grid),
         color=HD_LIMIT_COLOUR,
-        linewidth=2.2,
-        linestyle="--",
-        alpha=0.9,
+        linewidth=1.3,
+        linestyle=(0, (5, 2)),
         zorder=6,
     )
+    ax.set_xlim(x_lo, x_hi)
 
-    ax.set_xlabel(r"$\log\,(T_{\mathrm{eff}}/\mathrm{K})$")
-    ax.set_ylabel(r"$\log\,(L/L_\odot)$")
+    ax.set_xlabel(r"$\log(T_{\mathrm{eff}}/\mathrm{K})$")
+    ax.set_ylabel(r"$\log(L/L_\odot)$")
     # HR diagrams conventionally have the effective temperature decreasing
     # to the right.
     ax.invert_xaxis()
-    ax.grid(True, which="major", alpha=0.25, linewidth=0.6)
-    # Both legends sit just outside the axes' right edge (adjacent) and are
-    # stacked directly on top of each other with no gap.
-    fig.canvas.draw()
-    ren = fig.canvas.get_renderer()
-    ax_bb = ax.get_window_extent(ren)
-    phase_y = 1.0
-    if used_phases:
-        phase_handles = [
-            plt.Line2D(
-                [], [], marker=style[2], color=style[1],
-                markerfacecolor=style[1], markeredgecolor=style[1],
-                markeredgewidth=0.8, markersize=style[4], alpha=style[3],
-                label=style[0],
-            )
-            for code, style in sorted(utils.PHASE_INFO.items())
-            if code in used_phases
-        ]
-        phase_leg = fig.legend(
-            handles=phase_handles, loc="upper left",
-            bbox_to_anchor=(1.01, phase_y), bbox_transform=ax.transAxes,
-            title="Phase", fontsize=7.5, title_fontsize=8,
-            framealpha=1.0,
-        )
-        phase_y -= (phase_leg.get_window_extent(ren).height + 8) / ax_bb.height
-
-    if mass_handles:
-        fig.legend(
-            handles=mass_handles + [hd_line], loc="upper left",
-            bbox_to_anchor=(1.01, phase_y), bbox_transform=ax.transAxes,
-            labels=[rf"{m} $M_\odot$" for m in plotted_masses] + ["HD limit"],
-            title=r"Mass", fontsize=9, title_fontsize=9,
-            framealpha=1.0,
-        )
-    fig.tight_layout(rect=[0, 0, 0.84, 1])
+    plotstyle.grid(ax)
+    side_legends(
+        fig, ax, mass_handles + [hd_line],
+        [rf"{m} $M_\odot$" for m in plotted_masses] + ["HD limit"],
+        used_phases,
+    )
 
     out_dir = out_dir or os.path.join(utils.PLOTS_ROOT, utils.RESEARCH, "hr_mass_comparison")
     os.makedirs(out_dir, exist_ok=True)

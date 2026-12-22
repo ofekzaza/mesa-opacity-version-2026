@@ -84,24 +84,26 @@ def _log_t_ionization(chi_ev, log_rho, n_per_rho, x):
     return np.array(out)
 
 
-def ionization_bands(log_rho, x_lo=0.1, x_hi=0.9, h_mass_frac=0.70,
-                     he_mass_frac=0.28, fe_mass_frac=0.0013):
-    """(logT_low, logT_high) of the H, He I, He II and Fe partial-ionization
-    zones as functions of log rho. Gamma_1 < 4/3 roughly where 10% < x < 90%.
+# The iron opacity peak ("Fe bump", "Z bump"): log T of its two sides.
+# It is an opacity feature, not a Gamma_1 < 4/3 zone: iron is too rare for
+# its ionization to pull Gamma_1 down, and the runs' own gamma1 stays above
+# 4/3 there.  The literature puts the peak at log T ~ 5.2-5.3 (e.g.
+# Cantiello et al. 2009; Jiang et al. 2015 give T ~ 1.8e5 K).  In 77 profiles
+# of this grid (10 to 100 Msun, log rho -9 to -6) the peak of log_opacity is
+# at log T = 5.20-5.28 and its half-height sides at 5.10 and 5.37.
+IRON_OPACITY_PEAK_LOG_T = (5.1, 5.4)
 
-    Fe is bracketed by the M-shell stripping stages Fe VIII (151 eV) ->
-    Fe XVI (489 eV), i.e. the partial-ionization region behind the canonical
-    iron opacity bump at log T ~ 5.2-5.3 (T ~ 2e5 K). A single effective
-    potential would give a band that is far too narrow, so the union of the
-    stage edges is used instead.
+
+def ionization_bands(log_rho, x_lo=0.1, x_hi=0.9, h_mass_frac=0.70,
+                     he_mass_frac=0.28):
+    """(logT_low, logT_high) of the H, He I and He II partial-ionization
+    zones as functions of log rho. Gamma_1 < 4/3 roughly where 10% < x < 90%.
     """
     m_h = 1.6735e-24
-    n_fe = fe_mass_frac / (56 * m_h)
     species = {
         "H": (13.598, h_mass_frac / m_h),
         "He I": (24.587, he_mass_frac / (4 * m_h)),
         "He II": (54.418, he_mass_frac / (4 * m_h)),
-        "Fe": [(151.0, n_fe), (489.0, n_fe)],
     }
     bands = {}
     for name, spec in species.items():

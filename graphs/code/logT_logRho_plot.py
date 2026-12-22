@@ -9,14 +9,17 @@ Background physics is computed in `stellar_regimes.py`. Conventions:
   shifts the degenerate lines up by log10(2/1.17) ~ 0.23 dex.
 * The degeneracy line uses ideal electron pressure = NR-degenerate pressure
   (zero point -7.62 + log10(mu_e)), not the psi = 0 criterion.
-* Gamma_1 < 4/3 zones: pair creation (full e+- EOS contour), H/He/Fe partial
+* Gamma_1 < 4/3 zones: pair creation (full e+- EOS contour), H/He partial
   ionization (Saha), Fe photodisintegration and electron capture (schematic).
+* The iron opacity peak is a band of its own colour: it marks an opacity
+  feature, not a Gamma_1 < 4/3 zone.
 * Ignition curves are the eps(rho, T) = EPS_THRESHOLD = 10 erg/g/s loci
   (no neutrino losses; electron screening included).
 """
 
 import os
 
+import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 
 from matplotlib.patches import Polygon
@@ -33,10 +36,18 @@ plotstyle.apply()
 
 BOUNDARY_COLOR = "#7f8c8d"
 ZONE_COLOR = "#e74c3c"          # Gamma_1 < 4/3
+OPACITY_PEAK_COLOR = "#148f77"  # iron opacity peak (not a Gamma_1 zone)
 MARGINAL_COLOR = "#f1c40f"      # Gamma_1 -> 4/3 (radiation / ER-degenerate)
+MARGINAL_TEXT_COLOR = "#9a7d0a"  # darker: yellow text is unreadable on white
 BURN_STAGES = ("H", "He", "C", "Ne", "O", "Si")
 
 _LOG_T_GRID = np.linspace(3.0, 10.5, 800)
+
+# Density range over which the Saha partial-ionization bands are drawn, and
+# the width of the fade at its upper end.
+IONIZATION_LOG_RHO_MIN = -16.0
+IONIZATION_LOG_RHO_MAX = -2.0
+IONIZATION_FADE_DEX = 2.0
 
 
 # --- helpers -----------------------------------------------------------------
@@ -208,12 +219,42 @@ def draw_gamma1_zones(ax):
     ax.contour(log_t, log_rho, g1.T, levels=[level], colors=[ZONE_COLOR],
                linewidths=1.0, alpha=0.8, zorder=1)
 
-    # H / He / Fe partial ionization: bands that follow the Saha curves.
-    # Fe sits at log T ~ 5.2-5.3 (the canonical iron opacity bump / Z-bump).
-    log_rho_i = np.linspace(-12.0, -2.0, 80)
-    for lo, hi in sr.ionization_bands(log_rho_i).values():
-        ax.fill_betweenx(log_rho_i, lo, hi, color=ZONE_COLOR, alpha=0.22,
-                         linewidth=0, zorder=1)
+    # H / He partial ionization: bands that follow the Saha curves, and the
+    # iron opacity peak, a band between two fixed temperatures.
+    # The Saha curves are trusted up to IONIZATION_LOG_RHO_MAX; above it
+    # pressure ionization takes over gradually (complete for hydrogen at a
+    # few g/cm^3), so the bands fade out over the last two dex instead of
+    # ending in a hard edge that would look like a physical boundary.
+    log_rho_i = np.linspace(IONIZATION_LOG_RHO_MIN, IONIZATION_LOG_RHO_MAX, 160)
+    fade = np.clip(
+        (IONIZATION_LOG_RHO_MAX - log_rho_i) / IONIZATION_FADE_DEX, 0.0, 1.0
+    )
+    bands = [(lo, hi, ZONE_COLOR)
+             for lo, hi in sr.ionization_bands(log_rho_i).values()]
+    # The opacity peak also fades toward high density, where free-free
+    # opacity takes over and the peak disappears.
+    peak_lo, peak_hi = sr.IRON_OPACITY_PEAK_LOG_T
+    bands.append((np.full_like(log_rho_i, peak_lo),
+                  np.full_like(log_rho_i, peak_hi), OPACITY_PEAK_COLOR))
+    for lo, hi, colour in bands:
+        rgb = mcolors.to_rgb(colour)
+        # One image per band, opaque below and fading upward, clipped to the
+        # band's outline.
+        image = np.empty((len(log_rho_i), 1, 4))
+        image[:, 0, :3] = rgb
+        image[:, 0, 3] = 0.22 * fade
+        outline = Polygon(
+            np.vstack([np.column_stack([lo, log_rho_i]),
+                       np.column_stack([hi, log_rho_i])[::-1]]),
+            closed=True, transform=ax.transData,
+        )
+        band = ax.imshow(
+            image, origin="lower", aspect="auto", interpolation="bilinear",
+            extent=(float(np.min(lo)), float(np.max(hi)),
+                    IONIZATION_LOG_RHO_MIN, IONIZATION_LOG_RHO_MAX),
+            zorder=1,
+        )
+        band.set_clip_path(outline)
 
     # Fe photodisintegration (schematic, parametrized edge).
     r0, r1 = sr.FE_PHOTO_LOG_RHO
@@ -254,7 +295,9 @@ def _add_labels(ax, curves):
     t_tp = sr.log_t_triple_point()
 
     for stage, (ct, cr) in curves.items():
-        angle_deg = None
+        # The ignition curves are close to vertical, so a label rotated along
+        # one reads sideways or upside down.  The symbols stay upright.
+        angle_deg = 0.0
         offset_pts = (-3, -3)
         if stage == "H":
             # Pinned at (logT, logRho) = (7.45, -2.7), rotated with the line.
@@ -287,8 +330,10 @@ def _add_labels(ax, curves):
                      angle_deg=angle_deg,
                      offset_pts=offset_pts, zorder=1.5)
 
+    # Set well below the line: the stellar tracks run along it and would
+    # cover a label placed on it.
     _label_along(ax, t, sr.log_rho_prad_eq_pgas(t), r"$P_{\rm gas}=P_{\rm rad}$",
-                 0.0, BOUNDARY_COLOR, at_logT=5.5, offset_pts=(2, -18))
+                 0.0, BOUNDARY_COLOR, at_logT=6.6, offset_pts=(10, -24))
     left = t <= t_tp
     _label_along(ax, t[left], sr.log_rho_degeneracy(t[left]), "degeneracy",
                  0.08, BOUNDARY_COLOR, offset_pts=(0, 8))
@@ -303,7 +348,8 @@ def _add_labels(ax, curves):
                          fontsize=8, style="italic")
 
     if _in_view(ax, 9.3, -4.0):
-        _text_inside(ax, 9.3, -4.0, r"$\Gamma_1 = 4/3$", ZONE_COLOR)
+        _text_inside(ax, 9.3, -4.0, "$e^\\pm$ pairs\n" r"$\Gamma_1 < 4/3$",
+                     ZONE_COLOR)
     if _in_view(ax, 10.1, 8.0):
         _text_inside(ax, 10.1, 8.0, "Fe photodis.", ZONE_COLOR)
     ec_mid = 0.5 * sum(sr.ELECTRON_CAPTURE_LOG_RHO)
@@ -312,18 +358,20 @@ def _add_labels(ax, curves):
                 transform=ax.get_yaxis_transform(), va="center", zorder=6)
     if _in_view(ax, 3.8, -3.5):
         _text_inside(ax, 3.8, -3.5, "H/He\nionization", ZONE_COLOR)
-    if _in_view(ax, 5.3, -3.5):
-        _text_inside(ax, 5.3, -3.5, "Fe\nionization", ZONE_COLOR)
+    if _in_view(ax, 5.47, -3.5):
+        _text_inside(ax, 5.47, -3.5, "Fe opacity\npeak", OPACITY_PEAK_COLOR,
+                     ha="left")
 
     # Marginal-stability zones (Gamma_1 -> 4/3): labelled inside the zones.
-    if _in_view(ax, 7.5, -5.0):
-        _text_inside(ax, 7.5, -5.0,
-                     r"$\Gamma_1\to4/3$", MARGINAL_COLOR)
-    # The high-T one is placed right of the pair-creation red zone; draw it
-    # unconditionally (clamped into the frame) so it is visible even on
-    # frames that do not reach logT = 9.7. Rotated 90 deg (vertical text).
-    _text_inside(ax, 9.7, 0.0,
-                 r"$\Gamma_1\to4/3$", MARGINAL_COLOR, rotation=90)
+    if _in_view(ax, 7.6, -7.5):
+        _text_inside(ax, 7.6, -7.5,
+                     r"$\Gamma_1\to4/3$", MARGINAL_TEXT_COLOR)
+    # The second marginal zone lies right of the pair-creation zone.  It is
+    # labelled only when the frame reaches it: clamped into a narrower frame
+    # the label lands inside the pair zone, which it does not describe.
+    if _in_view(ax, 9.7, 0.0):
+        _text_inside(ax, 9.7, 0.0,
+                     r"$\Gamma_1\to4/3$", MARGINAL_TEXT_COLOR, rotation=90)
 
 
 # --- main entry points -------------------------------------------------------
@@ -341,10 +389,9 @@ def load_last_profiles(mass: int, names: list[str]) -> "dict[str, mr.MesaData | 
 
 def plot(mass: int, names: list[str], phase: str = "",
          _preloaded: "dict | None" = None):
-    # Keep the original figure geometry so the label-placement logic lands
-    # where it always did before the restyle.
-    plt.figure(figsize=(6.4, 4.8))
-    phase_suffix = f"_{phase}" if phase else ""
+    # A full-width figure.  The label placement below works in figure
+    # pixels, so check the labels again after changing this size.
+    plt.figure(figsize=(plotstyle.FULL_WIDTH, 4.7))
     base_colors: dict[str, str] = {}
 
     all_winds = all("_reduction" in n for n in names)
@@ -360,6 +407,7 @@ def plot(mass: int, names: list[str], phase: str = "",
 
     data_x_min = data_x_max = None
     data_y_min = data_y_max = None
+    conv_plotted = False
 
     for name in names:
         prof = profiles.get(name) if profiles is not None else None
@@ -387,12 +435,13 @@ def plot(mass: int, names: list[str], phase: str = "",
         color = line.get_color()
         if not is_winds:
             base_colors[base_name] = color
-        plt.plot(x_data[-1], y_data[-1], "s", markersize=4.5, color=color,
-                 markeredgecolor="white", markeredgewidth=0.6, zorder=4)
-        plt.plot(x_data[0], y_data[0], "o", markersize=4.5, color=color,
+        plt.plot(x_data[-1], y_data[-1], "s", markersize=3.6, color=color,
+                 markeredgecolor="white", markeredgewidth=0.5, zorder=4)
+        plt.plot(x_data[0], y_data[0], "o", markersize=3.6, color=color,
                  mfc="none", markeredgewidth=0.8, zorder=4)
 
-        _plot_convective_segments(x_data, y_data, _convective_mask(prof), color)
+        if _plot_convective_segments(x_data, y_data, _convective_mask(prof), color):
+            conv_plotted = True
 
     ax = plt.gca()
     draw_eos_regimes(ax)
@@ -406,10 +455,20 @@ def plot(mass: int, names: list[str], phase: str = "",
         pad_y = 0.05 * (data_y_max - data_y_min) or 0.5
         ax.set_ylim(data_y_min - pad_y, data_y_max + pad_y)
 
-    plt.xlabel(r"$\log(T/\mathrm{K})$")
-    plt.ylabel(r"$\log(\rho\,[\mathrm{g\,cm^{-3}}])$")
+    plt.xlabel(utils.format_axis_label("logT", ""))
+    plt.ylabel(utils.format_axis_label("logRho", "g/cm^3"))
 
-    plotstyle.legend(fontsize=8)
+    handles, _labels = ax.get_legend_handles_labels()
+    if conv_plotted:
+        handles.append(plotstyle.convective_handle())
+    handles += plotstyle.end_marker_handles("Surface", "Centre")
+    handles += [
+        plt.Line2D([], [], color=BOUNDARY_COLOR, linestyle="--",
+                   linewidth=1.0, label="EOS boundary"),
+        plt.Line2D([], [], color="#d9534f", linestyle="--", linewidth=1.0,
+                   label="Ignition line"),
+    ]
+    plotstyle.legend(ax, handles=handles, loc="upper left", fontsize=7.5)
     plt.tight_layout()
 
     # Lock the render geometry the saved image will use (300 dpi) before
@@ -418,10 +477,7 @@ def plot(mass: int, names: list[str], phase: str = "",
     ax.figure.canvas.draw()
     _add_labels(ax, curves)
 
-    out_dir = os.path.join(
-        utils.plots_base_dir(mass, phase),
-        f"plot{mass}m{phase_suffix}",
-    )
+    out_dir = utils.plots_base_dir(mass, phase)
     os.makedirs(out_dir, exist_ok=True)
     out_path = os.path.join(out_dir, "logT_vs_logRho.png")
     # Standard (non-tight) bbox: the annotation placement in this figure uses

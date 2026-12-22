@@ -10,272 +10,9 @@ import plotstyle
 
 plotstyle.apply()
 
-options = """
-model_number
-num_zones
-star_age
-star_age_sec
-star_age_min
-star_age_hr
-star_age_day
-time_step
-time_step_sec
-time_step_days
-log_dt
-log_dt_sec
-log_dt_days
-star_mass
-log_xmstar
-log_abs_mdot
-mass_conv_core
-conv_mx1_top
-conv_mx1_bot
-conv_mx2_top
-conv_mx2_bot
-mx1_top
-mx1_bot
-mx2_top
-mx2_bot
-log_LH
-log_LHe
-log_LZ
-log_Lnuc
-pp
-cno
-tri_alpha
-epsnuc_M_1
-epsnuc_M_2
-epsnuc_M_3
-epsnuc_M_4
-epsnuc_M_5
-epsnuc_M_6
-epsnuc_M_7
-epsnuc_M_8
-he_core_mass
-co_core_mass
-one_core_mass
-fe_core_mass
-neutron_rich_core_mass
-kh_timescale
-effective_T
-log_Teff
-luminosity
-log_L
-log_R
-log_g
-log_L_div_Ledd
-lum_div_Ledd
-v_surf_km_s
-v_div_csound_surf
-surf_avg_j_rot
-surf_avg_omega
-surf_avg_omega_crit
-surf_avg_omega_div_omega_crit
-surf_avg_v_rot
-surf_avg_v_crit
-surf_avg_v_div_v_crit
-surf_avg_Lrad_div_Ledd
-log_rotational_mdot_boost
-log_center_T
-log_center_Rho
-log_cntr_P
-log_cntr_Rho
-log_cntr_T
-center_T
-center_Rho
-center_mu
-center_ye
-center_abar
-center_entropy
-center_omega
-center_omega_div_omega_crit
-center_h1
-center_he4
-center_c12
-center_o16
-surface_c12
-surface_o16
-total_mass_h1
-total_mass_he4
-log_max_T
-total_energy
-log_total_energy
-total_energy_foe
-rel_E_err
-log_rel_E_err
-log_rel_run_E_err
-log_total_angular_momentum
-gamma1_min
-num_retries
-num_iters
-num_solver_iterations
-burn_type_1
-burn_qtop_1
-burn_type_2
-burn_qtop_2
-burn_type_3
-burn_qtop_3
-burn_type_4
-burn_qtop_4
-burn_type_5
-burn_qtop_5
-burn_type_6
-burn_qtop_6
-burn_type_7
-burn_qtop_7
-burn_type_8
-burn_qtop_8
-burn_type_9
-burn_qtop_9
-burn_type_10
-burn_qtop_10
-burn_type_11
-burn_qtop_11
-burn_type_12
-burn_qtop_12
-burn_type_13
-burn_qtop_13
-burn_type_14
-burn_qtop_14
-burn_type_15
-burn_qtop_15
-burn_type_16
-burn_qtop_16
-burn_type_17
-burn_qtop_17
-burn_type_18
-burn_qtop_18
-burn_type_19
-burn_qtop_19
-burn_type_20
-burn_qtop_20
-burn_type_21
-burn_qtop_21
-burn_type_22
-burn_qtop_22
-burn_type_23
-burn_qtop_23
-burn_type_24
-burn_qtop_24
-burn_type_25
-burn_qtop_25
-burn_type_26
-burn_qtop_26
-burn_type_27
-burn_qtop_27
-burn_type_28
-burn_qtop_28
-burn_type_29
-burn_qtop_29
-burn_type_30
-burn_qtop_30
-burn_type_31
-burn_qtop_31
-burn_type_32
-burn_qtop_32
-burn_type_33
-burn_qtop_33
-burn_type_34
-burn_qtop_34
-burn_type_35
-burn_qtop_35
-burn_type_36
-burn_qtop_36
-burn_type_37
-burn_qtop_37
-burn_type_38
-burn_qtop_38
-burn_type_39
-burn_qtop_39
-burn_type_40
-burn_qtop_40
-mix_type_1
-mix_qtop_1
-mix_type_2
-mix_qtop_2
-mix_type_3
-mix_qtop_3
-mix_type_4
-mix_qtop_4
-mix_type_5
-mix_qtop_5
-mix_type_6
-mix_qtop_6
-mix_type_7
-mix_qtop_7
-mix_type_8
-mix_qtop_8
-mix_type_9
-mix_qtop_9
-mix_type_10
-mix_qtop_10
-mix_type_11
-mix_qtop_11
-mix_type_12
-mix_qtop_12
-mix_type_13
-mix_qtop_13
-mix_type_14
-mix_qtop_14
-mix_type_15
-mix_qtop_15
-mix_type_16
-mix_qtop_16
-mix_type_17
-mix_qtop_17
-mix_type_18
-mix_qtop_18
-mix_type_19
-mix_qtop_19
-mix_type_20
-mix_qtop_20
-mix_type_21
-mix_qtop_21
-mix_type_22
-mix_qtop_22
-mix_type_23
-mix_qtop_23
-mix_type_24
-mix_qtop_24
-mix_type_25
-mix_qtop_25
-mix_type_26
-mix_qtop_26
-mix_type_27
-mix_qtop_27
-mix_type_28
-mix_qtop_28
-mix_type_29
-mix_qtop_29
-mix_type_30
-mix_qtop_30
-mix_type_31
-mix_qtop_31
-mix_type_32
-mix_qtop_32
-mix_type_33
-mix_qtop_33
-mix_type_34
-mix_qtop_34
-mix_type_35
-mix_qtop_35
-mix_type_36
-mix_qtop_36
-mix_type_37
-mix_qtop_37
-mix_type_38
-mix_qtop_38
-mix_type_39
-mix_qtop_39
-mix_type_40
-mix_qtop_40
-"""
-
-
 def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
-    phase_suffix = f"_{phase}" if phase else ""
 
-    plt.figure(figsize=(7.0, 4.4))
+    plt.figure(figsize=(plotstyle.COLUMN_WIDTH, 2.9))
 
     base_colors: dict[str, str] = {}
     any_plotted = False
@@ -307,9 +44,9 @@ def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
             color = line.get_color()
             if not is_winds:
                 base_colors[base_name] = color
-            plt.plot(x[-1], y[-1], "s", markersize=4.5, color=color,
-                     markeredgecolor="white", markeredgewidth=0.6, zorder=4)
-            plt.plot(x[0], y[0], "o", markersize=4.5, color=color,
+            plt.plot(x[-1], y[-1], "s", markersize=3.6, color=color,
+                     markeredgecolor="white", markeredgewidth=0.5, zorder=4)
+            plt.plot(x[0], y[0], "o", markersize=3.6, color=color,
                      mfc="none", markeredgewidth=0.8, zorder=4)
             if max_age is None or float(np.max(x)) > max_age:
                 max_age = float(np.max(x))
@@ -366,9 +103,9 @@ def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
             color = line.get_color()
             if not is_winds:
                 base_colors[base_name] = color
-            plt.plot(ages[-1], vals[-1], "s", markersize=4.5, color=color,
-                     markeredgecolor="white", markeredgewidth=0.6, zorder=4)
-            plt.plot(ages[0], vals[0], "o", markersize=4.5, color=color,
+            plt.plot(ages[-1], vals[-1], "s", markersize=3.6, color=color,
+                     markeredgecolor="white", markeredgewidth=0.5, zorder=4)
+            plt.plot(ages[0], vals[0], "o", markersize=3.6, color=color,
                      mfc="none", markeredgewidth=0.8, zorder=4)
             any_plotted = True
 
@@ -377,19 +114,21 @@ def plot(mass: int, names: list[str], y_axis: str, phase: str = ""):
         print(f"    evolution_graph: nothing to plot for '{y_axis}'")
         return
 
+    ax = plt.gca()
     if max_age is not None:
-        plt.xlabel("Star age")
-        plt.gca().xaxis.set_major_formatter(utils.star_age_formatter())
+        utils.set_age_axis(ax, max_age)
     else:
         plt.xlabel(utils.pretty_axis_name("star_age"))
     plt.ylabel(utils.pretty_axis_name(y_axis))
     plotstyle.grid()
-    plotstyle.legend()
+    handles, _labels = ax.get_legend_handles_labels()
+    handles += plotstyle.end_marker_handles("Start", "End")
+    plotstyle.legend_above(ax, handles=handles)
     plt.tight_layout()
 
     out_dir = os.path.join(
         utils.plots_base_dir(mass, phase),
-        f"plot{mass}m{phase_suffix}", "general",
+        "general",
     )
     os.makedirs(out_dir, exist_ok=True)
     plotstyle.save_figure(
@@ -405,8 +144,7 @@ def plot_percentages(mass: int, names: list[str], phase: str = ""):
     a percentage of the mass fraction; mass is shown as a percentage of
     its initial value. The initial mass is written on the plot.
     """
-    phase_suffix = f"_{phase}" if phase else ""
-    plt.figure(figsize=(7.0, 4.4))
+    plt.figure(figsize=(plotstyle.COLUMN_WIDTH, 2.6))
     any_plotted = False
     mass_initial = None
 
@@ -443,11 +181,11 @@ def plot_percentages(mass: int, names: list[str], phase: str = ""):
 
         plt.plot(
             age, 100.0 * mass_star / mass_initial, color="C0", linestyle="-",
-            linewidth=1.6, label="Mass (% of $M_{\\rm init}$)",
+            linewidth=1.4, label="Mass (per cent of $M_{\\rm init}$)",
         )
         plt.plot(
             age, 100.0 * h_core, color="C1", linestyle="--",
-            linewidth=1.6, label="H in core (%)",
+            linewidth=1.4, label="Central H mass fraction (per cent)",
         )
         any_plotted = True
         break
@@ -457,25 +195,21 @@ def plot_percentages(mass: int, names: list[str], phase: str = ""):
         print("    percentages: nothing to plot")
         return
 
-    if max_age is not None:
-        plt.xlabel("Star age")
-        plt.gca().xaxis.set_major_formatter(utils.star_age_formatter())
-    else:
-        plt.xlabel("Star Age (yr)")
-    plt.ylabel("Percentage")
+    utils.set_age_axis(plt.gca(), max_age)
+    plt.ylabel("Per cent")
     plt.ylim(0, 105)
     plotstyle.grid()
-    plotstyle.legend(fontsize=8)
-    plt.text(
-        0.02, 0.95, f"$M_{{\\rm init}}={mass_initial:.4g}\\,M_\\odot$",
-        transform=plt.gca().transAxes, va="top", fontsize=10,
-        bbox={"facecolor": "white", "alpha": 0.7, "edgecolor": "none"},
+    # The initial mass heads the legend, which sits above the axes so that
+    # neither covers a curve.
+    plotstyle.legend_above(
+        ncol=1, title=f"$M_{{\\rm init}}={mass_initial:.4g}\\,M_\\odot$",
+        title_fontsize=8,
     )
     plt.tight_layout()
 
     out_dir = os.path.join(
         utils.plots_base_dir(mass, phase),
-        f"plot{mass}m{phase_suffix}", "general",
+        "general",
     )
     os.makedirs(out_dir, exist_ok=True)
     out_path = f"{out_dir}/H_and_mass_percent_vs_time.png"
@@ -494,37 +228,45 @@ def _draw_tau_figure(
     secondary_age=None,
 ):
     """Render one tau plot, optionally annotating model ticks with star age."""
-    plt.figure(figsize=(7.0, 4.4))
+    plt.figure(figsize=(plotstyle.COLUMN_WIDTH, 2.9))
     for tau, color, linestyle, label in series:
         plt.plot(
             x, tau, color=color, linestyle=linestyle,
-            linewidth=1.6, label=label,
+            linewidth=1.2, label=label,
         )
 
     ax = plt.gca()
-    plt.xlabel("Star time to live")
-    ax.xaxis.set_major_formatter(utils.star_age_formatter())
-    plt.ylabel(r"$\tau = \frac{1}{X}\frac{dX}{dt}$ $(\mathrm{yr}^{-1})$")
+    if secondary_age is None:
+        utils.set_age_axis(ax, float(np.max(x)), label=utils.TIME_LEFT_LABEL)
+    else:
+        plt.xlabel(xlabel)
+    plt.ylabel(r"Relative rate of change (yr$^{-1}$)")
     if invert_x:
         ax.invert_xaxis()
-    # ax.set_xscale("log") # lets try with no log scale
-    ax.set_yscale("symlog", linthresh=1e-15)
-    plotstyle.grid(which="both")
-    plotstyle.legend(fontsize=8)
+    # Linear between -1e-12 and 1e-12 per year (rates that small are zero for
+    # this plot), logarithmic outside.
+    ax.set_yscale("symlog", linthresh=1e-12, linscale=0.6)
+    decades = np.arange(-9, 1, 3)
+    ax.set_yticks(
+        [-(10.0 ** d) for d in decades[::-1]] + [0.0]
+        + [10.0 ** d for d in decades]
+    )
+    ax.yaxis.set_minor_locator(plt.NullLocator())
+    lo, hi = ax.get_ylim()
+    ax.set_ylim(max(lo, -1.0), min(hi, 1.0))
+    plotstyle.grid()
 
+    title = None
     if mass_initial is not None and np.isfinite(mass_initial):
-        plt.text(
-            0.02, 0.95, f"$M_{{\\rm init}}={mass_initial:.4g}\\,M_\\odot$",
-            transform=ax.transAxes, va="top", fontsize=10,
-            bbox={"facecolor": "white", "alpha": 0.7, "edgecolor": "none"},
-        )
+        title = f"$M_{{\\rm init}}={mass_initial:.4g}\\,M_\\odot$"
+    plotstyle.legend_above(ax, ncol=1, title=title, title_fontsize=8)
 
     if secondary_age is not None:
         lo, hi = float(np.min(x)), float(np.max(x))
         # Avoid the default line-plot margin, which would show model numbers
         # below zero at the left edge.
         ax.set_xlim(lo, hi)
-        ax.xaxis.set_major_locator(plt.MaxNLocator(6, integer=True))
+        ax.xaxis.set_major_locator(plt.MaxNLocator(4, integer=True))
         xticks = [t for t in ax.get_xticks() if lo <= t <= hi]
         ax.set_xticks(xticks)
         ax.set_xticklabels(
@@ -550,7 +292,6 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
     Two versions are written: the original star-time-to-live axis, and a model
     number axis with the corresponding star age printed under each tick.
     """
-    phase_suffix = f"_{phase}" if phase else ""
     data = None
     mass_initial = None
 
@@ -610,18 +351,18 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
             "age": age,
             "model_number": mn,
             "series": [
-                (tau_m, "C0", "-", r"$\tau_M = \dot M/M$"),
+                (tau_m, "C0", "-", r"Stellar mass, $\dot M/M$"),
                 (
                     tau_h,
                     "C1",
                     "--",
-                    r"$\tau_H = \dot H/H$ ($H$: core)",
+                    r"Central hydrogen, $\dot X_{\rm c}/X_{\rm c}$",
                 ),
                 (
                     tau_ht,
                     "C2",
                     "-.",
-                    r"$\tau_{Ht} = \dot H_t/H_t$ ($H_t$: total)",
+                    r"Total hydrogen, $\dot X_{\rm tot}/X_{\rm tot}$",
                 ),
             ],
         }
@@ -633,7 +374,7 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
 
     out_dir = os.path.join(
         utils.plots_base_dir(mass, phase),
-        f"plot{mass}m{phase_suffix}", "general",
+        "general",
     )
     os.makedirs(out_dir, exist_ok=True)
 
@@ -643,7 +384,7 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
     _draw_tau_figure(
         x=x_time,
         series=data["series"],
-        xlabel="Star Time To Live (years)",
+        xlabel=utils.TIME_LEFT_LABEL,
         out_path=f"{out_dir}/tau_M_H_HT_vs_time.png",
         invert_x=True,
         mass_initial=mass_initial,
@@ -662,7 +403,7 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
         _draw_tau_figure(
             x=x_model,
             series=series_model,
-            xlabel="Model Number\n(Star Age in years)",
+            xlabel="Model number (age below)",
             out_path=f"{out_dir}/tau_M_H_HT_vs_model_number.png",
             invert_x=False,
             mass_initial=mass_initial,

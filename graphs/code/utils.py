@@ -1,7 +1,9 @@
 import contextlib
 import os
+import re
 
 import matplotlib as mpl
+import numpy as np
 import plotstyle
 
 # The repo root is three levels up from this file (graphs/code/utils.py).
@@ -46,21 +48,23 @@ def run_group(research: str, model: str, phase: str | None = None):
 #   7 ZACHeB, 8 TACHeB, 9 TP-AGB, 10 C, 11 Ne, 12 O, 13 Si, 14 WDCS.
 # Colours ramp from bright pink (MS) down to dark red (Si); opacity grows
 # with evolutionary stage (early phases translucent, late phases solid).
+# Every phase has its own marker shape, so the phases can be told apart
+# without the colour ramp.
 PHASE_INFO = {
-    1: ("Start", "#7F7F7F", "o", 0.55, 5.3),
-    2: ("Pre-MS", "#E8A0A0", "8", 0.60, 5.3),
-    3: ("MS", "#F0729C", "s", 0.65, 5.3),
-    4: ("IAMS", "#E96D94", "^", 0.68, 5.3),
-    5: ("TAMS", "#E65A82", "v", 0.70, 5.3),
-    6: ("He", "#DA4E72", "D", 0.72, 5.3),
-    7: ("He (Z)", "#D24362", "P", 0.76, 5.3),
-    8: ("He (T)", "#C73454", "X", 0.80, 5.3),
-    9: ("TP-AGB", "#B72B4A", "h", 0.85, 5.3),
-    10: ("C", "#A8213E", "P", 0.88, 5.3),
-    11: ("Ne", "#981A37", "X", 0.92, 5.3),
-    12: ("O", "#881432", "*", 0.96, 5.3),
-    13: ("Si", "#7F0000", "o", 1.0, 4.0),
-    14: ("WDCS", "#9E9E9E", "s", 1.0, 5.3),
+    1: ("Start", "#7F7F7F", "o", 0.55, 4.6),
+    2: ("Pre-MS", "#E8A0A0", "h", 0.75, 4.6),
+    3: ("ZAMS", "#F0729C", "s", 0.80, 4.4),
+    4: ("IAMS", "#E96D94", "^", 0.82, 4.8),
+    5: ("TAMS", "#E65A82", "v", 0.85, 4.8),
+    6: ("He burning", "#DA4E72", "D", 0.86, 4.2),
+    7: ("Core He start", "#D24362", "P", 0.88, 5.0),
+    8: ("Core He end", "#C73454", "X", 0.90, 5.0),
+    9: ("TP-AGB", "#B72B4A", "<", 0.90, 4.8),
+    10: ("C burning", "#A8213E", "p", 0.92, 5.0),
+    11: ("Ne burning", "#981A37", ">", 0.94, 4.8),
+    12: ("O burning", "#881432", "*", 0.96, 6.0),
+    13: ("Si burning", "#7F0000", "d", 1.0, 4.6),
+    14: ("WDCS", "#9E9E9E", "H", 1.0, 4.6),
 }
 
 # Legend acronyms used across the figures:
@@ -173,18 +177,19 @@ def parse_name_for_plots(name: str) -> str:
 
 
 pretty_axises = {
-    "L_div_Ledd_effective": r"$L/L_{edd}$ effective",
-    "log_L_div_Ledd": r"$\log(L/L_{edd})$",
-    "log_opacity": r"$\log(\kappa)$",
-    "extra_opacity_factor": "extra opacity factor",
+    "L_div_Ledd_effective": r"$\Gamma_{\mathrm{eff}}$",
+    "log_L_div_Ledd": r"$\log(L/L_{\mathrm{Edd}})$",
+    "log_opacity": r"$\log(\kappa/\mathrm{cm^2\,g^{-1}})$",
+    "extra_opacity_factor": r"Opacity factor $f_\kappa$",
+    "opacity_reduction": r"Opacity reduction $1-f_\kappa$",
     "logT": r"$\log(T/\mathrm{K})$",
     "temperature": r"$T/\mathrm{K}$",
-    "entropy": r"$S$",
+    "entropy": r"Specific entropy $s/(N_{\mathrm{A}}k_{\mathrm{B}})$",
     "mass": r"$M/M_{\odot}$",
     "logR": r"$\log(R/R_{\odot})$",
     "logRho": r"$\log(\rho)$",
     "logP": r"$\log(P)$",
-    "star_age": "Star Age (yr)",
+    "star_age": "Age (yr)",
     "star_mass": r"$M/M_{\odot}$",
     "logL": r"$\log(L/L_{\odot})$",
     "R": r"$R/R_{\odot}$",
@@ -193,6 +198,49 @@ pretty_axises = {
 
 def pretty_axis_name(axis: str) -> str:
     return pretty_axises.get(axis, axis)
+
+
+def _fortran_number(text: str) -> float:
+    return float(text.lower().replace("d", "e"))
+
+
+def _read_text(path: str) -> str:
+    try:
+        with open(path, errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def por_threshold(mass, name) -> "float | None":
+    """Eddington ratio above which this run's POR scheme lowers the opacity.
+
+    Read from the run itself, so it follows what the run actually used:
+    ``POR_instant`` / ``POR_relax`` set it in ``inlist_project`` as
+    ``x_ctrl(1)``; the original ``POR`` hook has it as the ``threshold``
+    parameter in ``src/run_star_extras.f90``.  None for a run without POR
+    (neither hook switched on) or when it cannot be found.
+    """
+    run = run_dir(mass, name)
+    # The hook switch can sit in either inlist (the original POR runs have it
+    # in the top-level "inlist").
+    inlist = "\n".join(_read_text(os.path.join(run, f))
+                       for f in ("inlist", "inlist_project"))
+    source = _read_text(os.path.join(run, "src", "run_star_extras.f90"))
+    number = r"([0-9]*\.?[0-9]+(?:[dDeE][+-]?[0-9]+)?)"
+
+    def switched_on(hook):
+        return re.search(rf"^\s*{hook}\s*=\s*\.true\.", inlist,
+                         re.MULTILINE | re.IGNORECASE) is not None
+
+    if switched_on("use_other_mlt_results"):
+        m = re.search(rf"^\s*x_ctrl\(1\)\s*=\s*{number}", inlist, re.MULTILINE)
+        return _fortran_number(m.group(1)) if m else None
+    if switched_on("use_other_opacity_factor"):
+        m = re.search(rf"parameter\s*::\s*threshold\s*=\s*{number}", source,
+                      re.IGNORECASE)
+        return _fortran_number(m.group(1)) if m else None
+    return None
 
 
 def opacity_factor(prof):
@@ -210,12 +258,21 @@ def opacity_factor(prof):
     return None
 
 
+# A zone counts as reduced by POR when its opacity factor is below this.
+REDUCTION_LIMIT = 1.0 - 1e-6
+
+
 def profile_column(prof, axis: str):
     """Column ``axis`` of a profile, or None if the profile lacks it.
     ``extra_opacity_factor`` means the factor the run applied, whichever
-    column holds it (see opacity_factor)."""
+    column holds it (see opacity_factor); ``opacity_reduction`` is derived
+    from it."""
     if axis == "extra_opacity_factor":
         return opacity_factor(prof)
+    if axis == "opacity_reduction":
+        # Derived: the fraction of the opacity that POR removes, 1 - f_kappa.
+        factor = opacity_factor(prof)
+        return None if factor is None else 1.0 - np.asarray(factor, dtype=float)
     return getattr(prof, axis) if hasattr(prof, axis) else None
 
 
@@ -232,16 +289,16 @@ UNIT_REMAP = {
 def format_axis_label(axis: str, units: str = "") -> str:
     """Axis label with standard typography.
 
-    Units go inside the argument as a bracketed quantity for logarithmic
-    quantities (e.g. log(ρ [g cm⁻³])), or in parentheses after the name
-    otherwise; unit symbols are always upright roman.
+    For logarithmic quantities the unit divides the quantity inside the
+    logarithm, as in log(T/K): log(ρ/g cm⁻³).  Otherwise it follows the name
+    in parentheses.  Unit symbols are always upright roman.
     """
     name = pretty_axis_name(axis)
     if not units or "\\mathrm" in name:
         return name
     u = UNIT_REMAP.get(units, units)
     if name.startswith("$\\log(") and name.endswith(")$"):
-        return "$\\log(" + name[6:-2] + "\\,[" + u + "])$"
+        return "$\\log(" + name[6:-2] + "/" + u + ")$"
     return f"{name} ({u})"
 
 
@@ -344,9 +401,14 @@ def age_unit(age_years):
 
 
 def _fmt_no_e(value):
-    """Render a number without ever using e-notation, max 2 decimals."""
-    text = f"{value:.2f}".rstrip("0").rstrip(".")
-    return text or "0"
+    """Render a number to three significant digits, never in e-notation
+    (362.35 -> 362, 1.3849 -> 1.38, 0.001 -> 0.001)."""
+    if value == 0 or not np.isfinite(value):
+        return "0"
+    text = np.format_float_positional(
+        float(f"{value:.3g}"), trim="-"
+    )
+    return text
 
 
 def format_star_age(age_years, scale=None, unit=None):
@@ -357,7 +419,30 @@ def format_star_age(age_years, scale=None, unit=None):
     """
     if scale is None:
         scale, unit = age_unit(abs(age_years))
+        # Far below a year a plain number is a row of zeros that runs into
+        # the next tick label ("0.000001 yr"); write a power of ten instead.
+        if 0 < abs(age_years) < 0.01:
+            exponent = int(np.floor(np.log10(abs(age_years)) + 1e-9))
+            mantissa = age_years / 10.0 ** exponent
+            if abs(mantissa - 1.0) < 1e-6:
+                return rf"$10^{{{exponent}}}$ yr"
+            return rf"${_fmt_no_e(mantissa)}\times10^{{{exponent}}}$ yr"
     return f"{_fmt_no_e(age_years / scale)} {unit}"
+
+
+def set_age_axis(ax, max_age, label="Age", axis="x"):
+    """Linear time axis in one unit chosen from its range, with the unit in
+    the axis label and plain numbers on the ticks (e.g. "Age (Myr)")."""
+    scale, unit = age_unit(max_age)
+    which = ax.xaxis if axis == "x" else ax.yaxis
+    which.set_major_formatter(mpl.ticker.FuncFormatter(
+        lambda v, pos=None: _fmt_no_e(v / scale)
+    ))
+    (ax.set_xlabel if axis == "x" else ax.set_ylabel)(f"{label} ({unit})")
+
+
+# Wording for the reversed time axis, as in the paper.
+TIME_LEFT_LABEL = "Time left to the end of the run"
 
 
 def star_age_formatter(_max_age=None):
@@ -389,7 +474,7 @@ def get_line_kwargs(name: str, base_colors: dict, drop_winds: bool = False,
     if drop_suite:
         plot_name = plot_name.replace(" Suite", "").replace(" suite", "")
 
-    kwargs = {"label": plot_name, "linewidth": 1.0}
+    kwargs = {"label": plot_name, "linewidth": 1.0, "zorder": 3}
     color = plotstyle.MODEL_COLORS.get(base_name)
     if color is None:
         color = base_colors.get(base_name)
@@ -400,6 +485,7 @@ def get_line_kwargs(name: str, base_colors: dict, drop_winds: bool = False,
     elif is_winds:
         kwargs["linestyle"] = "--"
     else:
-        kwargs["linestyle"] = "-"
+        # Each model variant has its own dash pattern (see plotstyle).
+        kwargs["linestyle"] = plotstyle.MODEL_LINESTYLES.get(base_name, "-")
 
     return kwargs, is_winds, base_name

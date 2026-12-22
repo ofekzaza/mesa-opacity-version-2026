@@ -19,7 +19,10 @@ def _convective_mask(prof):
 
 
 def _plot_convective_segments(x, y, mask, color):
-    """Overlay contiguous convective blocks along an existing profile curve."""
+    """Mark contiguous convective blocks with a soft band behind the curve.
+
+    The band sits under the line, so curves that overlap stay readable even
+    when most of the star is convective."""
     if mask is None:
         return False
     diff = np.diff(np.concatenate(([False], mask, [False])).astype(int))
@@ -28,8 +31,39 @@ def _plot_convective_segments(x, y, mask, color):
     for s, e in zip(starts, ends):
         s0 = max(0, s - 1)
         e0 = min(len(x), e + 1)
-        plt.plot(x[s0:e0], y[s0:e0], color=color, linewidth=3.2, alpha=0.85, zorder=5)
+        plt.plot(x[s0:e0], y[s0:e0], color=color, zorder=2,
+                 solid_capstyle="butt", **plotstyle.CONVECTIVE_BAND)
     return len(starts) > 0
+
+
+# The Eddington ratio is drawn on a fixed range.  A few zones (burning-shell
+# edges, the outermost layers) reach values far outside it and would
+# otherwise squash the range the plot is about; those stretches run off the
+# frame and the full span of the data is printed in the log.  Each entry is
+# (lowest value shown, highest value shown, value of the Eddington limit).
+EDDINGTON_RANGES = {
+    "L_div_Ledd_effective": (0.0, 2.0, 1.0),
+    "log_L_div_Ledd": (-3.0, 2.0, 0.0),
+}
+
+
+def _limit_eddington_axis(ax, y_axis, y_arrays):
+    """Clip an Eddington-ratio axis to its fixed range and mark the limit."""
+    values = np.concatenate([np.asarray(a, dtype=float) for a in y_arrays])
+    values = values[np.isfinite(values)]
+    if values.size == 0:
+        return
+    lo, hi, limit = EDDINGTON_RANGES[y_axis]
+    span = hi - lo
+    top = min(hi, float(values.max()) + 0.05 * span)
+    bottom = max(lo, float(values.min()) - 0.05 * span)
+    ax.set_ylim(min(bottom, limit - 0.075 * span),
+                max(top, limit + 0.075 * span))
+    ax.axhline(limit, color="#555555", linewidth=0.6,
+               linestyle=(0, (1.5, 1.8)), zorder=1)
+    if values.max() > hi or values.min() < lo:
+        print(f"    {y_axis} axis clipped to {lo:g} to {hi:g}; data spans "
+              f"{values.min():.3g} to {values.max():.3g}")
 
 
 y_axises = [
@@ -77,10 +111,13 @@ def plot(
     there instead of being read from disk.  Pass the output of
     load_last_profiles() to share one disk read across many plot() calls.
     """
-    plt.figure(figsize=(7.0, 4.4))
-    phase_suffix = f"_{phase}" if phase else ""
+    if y_axis == x_axis:
+        return  # a quantity against itself shows nothing
+    plt.figure(figsize=(plotstyle.COLUMN_WIDTH, 2.9))
     base_colors: dict[str, str] = {}
     conv_plotted = False
+    y_arrays = []
+    end_markers = []
 
     # Load profiles if not pre-supplied
     profiles = _preloaded if _preloaded is not None else load_last_profiles(mass, names)
@@ -115,33 +152,56 @@ def plot(
             drop_suite=all_suite, force_solid=force_solid,
         )
         (line,) = plt.plot(x_data, y_data, **kwargs)
+        y_arrays.append(y_data)
         color = line.get_color()
         if not is_winds:
             base_colors[base_name] = color
-        plt.plot(x_data[-1], y_data[-1], "s", markersize=4.5, color=color,
-                 markeredgecolor="white", markeredgewidth=0.6, zorder=4)
-        plt.plot(x_data[0], y_data[0], "o", markersize=4.5, color=color,
-                 mfc="none", markeredgewidth=0.8, zorder=4)
+        # Profiles run from the surface (first zone) to the centre (last).
+        end_markers += plt.plot(
+            x_data[-1], y_data[-1], "s", markersize=3.6, color=color,
+            markeredgecolor="white", markeredgewidth=0.5, zorder=4,
+            clip_on=False,
+        )
+        end_markers += plt.plot(
+            x_data[0], y_data[0], "o", markersize=3.6, color=color,
+            mfc="none", markeredgewidth=0.8, zorder=4,
+        )
 
         if _plot_convective_segments(x_data, y_data, _convective_mask(prof), color):
             conv_plotted = True
 
-    if conv_plotted:
-        plt.plot([], [], color="0.25", linewidth=3.2, label="Convection")
+    if not y_arrays:
+        plt.close()
+        return
 
+    ax = plt.gca()
     plt.xlabel(utils.format_axis_label(x_axis, x_units))
     plt.ylabel(utils.format_axis_label(y_axis, y_units))
 
+    if y_axis in EDDINGTON_RANGES:
+        _limit_eddington_axis(ax, y_axis, y_arrays)
+        # An end marker whose value is outside the clipped range is not
+        # drawn (its curve runs off the frame).  Left unclipped it would sit
+        # far outside the axes and stretch the saved image.
+        lo, hi = sorted(ax.get_ylim())
+        for marker in end_markers:
+            if not (lo <= float(marker.get_ydata()[0]) <= hi):
+                marker.set_visible(False)
+
     if inverse_x:
-        plt.gca().invert_xaxis()
+        ax.invert_xaxis()
 
     plotstyle.grid()
-    plotstyle.legend()
+    handles, _labels = ax.get_legend_handles_labels()
+    if conv_plotted:
+        handles.append(plotstyle.convective_handle())
+    handles += plotstyle.end_marker_handles("Surface", "Centre")
+    plotstyle.legend_above(ax, handles=handles)
     plt.tight_layout()
 
     out_dir = os.path.join(
         utils.plots_base_dir(mass, phase),
-        f"plot{mass}m{phase_suffix}", "general",
+        "general",
     )
     os.makedirs(out_dir, exist_ok=True)
     out_path = os.path.join(out_dir, f"{y_axis}_vs_{x_axis}.png")

@@ -28,15 +28,10 @@ import utils
 import plotstyle
 
 plotstyle.apply()
-from hr_mass_comparison import DEFAULT_MASSES, MASS_COLOURS, PHASES
-
-
-def _mass_colour(mass, masses):
-    if mass in MASS_COLOURS:
-        return MASS_COLOURS[mass]
-    sample = np.linspace(0.05, 0.95, len(masses))
-    idx = list(masses).index(mass)
-    return plt.cm.viridis(float(sample[idx]))
+from hr_mass_comparison import (
+    DEFAULT_MASSES, FIGSIZE, PHASES, draw_phase_markers, mass_colour,
+    side_legends,
+)
 
 
 def load_track(mass: int, suffix: str):
@@ -81,15 +76,14 @@ def plot_phase(
     if phase not in PHASES:
         raise ValueError(f"unknown phase {phase!r}; choose from {sorted(PHASES)}")
     suffix = PHASES[phase]
-    phase_label = phase
-    scale_label = "log time" if log_scale else "linear time"
     scale_suffix = "log" if log_scale else "linear"
 
-    fig, ax = plt.subplots(figsize=(8.4, 5.2))
-    plotted = 0
+    fig, ax = plt.subplots(figsize=FIGSIZE)
     used_phases: set[int] = set()
     mass_handles = []
     plotted_masses = []
+    max_age = 0.0
+    second_ages: list[float] = []
     for mass in masses:
         track = load_track(mass, suffix)
         if track is None:
@@ -97,73 +91,36 @@ def plot_phase(
         age, y, changes, new_phases = track
         # Both versions use log(R/R_sun) on the radius axis; they differ only
         # in whether the time axis is logarithmic.
-        colour = _mass_colour(mass, masses)
-        (track_line,) = ax.plot(
-            age, y, color=colour, linewidth=1.8, alpha=0.95,
-        )
+        colour = mass_colour(mass, masses)
+        (track_line,) = ax.plot(age, y, color=colour, linewidth=1.1)
         mass_handles.append(track_line)
         plotted_masses.append(mass)
-        # Mark where each evolutionary phase begins (column
-        # phase_of_evolution changes value) with a distinct marker per phase.
-        if changes is not None and len(changes):
-            for i, code in zip(changes, new_phases):
-                code = int(code)
-                _label, colour, marker, alpha, size = utils.PHASE_INFO.get(
-                    code, (f"phase {code}", "#333333", "o", 1.0, 5.3)
-                )
-                # Solid marker, no halo ring (a white rim would erase the
-                # line/background around the marker).
-                ax.plot(age[i], y[i], marker, color=colour,
-                        markersize=size, markerfacecolor=colour,
-                        markeredgecolor=colour, markeredgewidth=0.8,
-                        alpha=alpha, zorder=5)
-                used_phases.add(code)
-        plotted += 1
+        max_age = max(max_age, float(age.max()))
+        second_ages.append(float(age[1]))
+        draw_phase_markers(ax, age, y, changes, new_phases, colour,
+                           used_phases)
 
-    if plotted == 0:
+    if not plotted_masses:
         plt.close(fig)
         print(f"    Radius-time: nothing to plot for phase={phase}")
         return None
 
     if log_scale:
         ax.set_xscale("log")
-    ax.set_xlabel("Star age (yr)")
-    ax.set_ylabel(r"$\log\,(R/R_\odot)$")
-    ax.grid(True, which="both", alpha=0.2, linewidth=0.6)
-    # Both legends sit just outside the axes' right edge (adjacent) and are
-    # stacked directly on top of each other with no gap.
-    fig.canvas.draw()
-    ren = fig.canvas.get_renderer()
-    ax_bb = ax.get_window_extent(ren)
-    phase_y = 1.0
-    if used_phases:
-        phase_handles = [
-            plt.Line2D(
-                [], [], marker=style[2], color=style[1],
-                markerfacecolor=style[1], markeredgecolor=style[1],
-                markeredgewidth=0.8, markersize=style[4], alpha=style[3],
-                label=style[0],
-            )
-            for code, style in sorted(utils.PHASE_INFO.items())
-            if code in used_phases
-        ]
-        phase_leg = fig.legend(
-            handles=phase_handles, loc="upper left",
-            bbox_to_anchor=(1.01, phase_y), bbox_transform=ax.transAxes,
-            title="Phase", fontsize=7.5, title_fontsize=8,
-            framealpha=1.0,
-        )
-        phase_y -= (phase_leg.get_window_extent(ren).height + 8) / ax_bb.height
-
-    if mass_handles:
-        fig.legend(
-            handles=mass_handles, loc="upper left",
-            bbox_to_anchor=(1.01, phase_y), bbox_transform=ax.transAxes,
-            labels=[rf"{m} $M_\odot$" for m in plotted_masses],
-            title=r"Mass", fontsize=9, title_fontsize=9,
-            framealpha=1.0,
-        )
-    fig.tight_layout(rect=[0, 0, 0.84, 1])
+        ax.set_xlabel("Age (yr)")
+        # The first history row sits at a tiny age and nothing changes until
+        # the second one; starting the axis just before the second row keeps
+        # several empty decades off the plot.
+        if second_ages:
+            ax.set_xlim(left=0.5 * min(second_ages))
+    else:
+        utils.set_age_axis(ax, max_age)
+    ax.set_ylabel(r"$\log(R/R_\odot)$")
+    plotstyle.grid(ax)
+    side_legends(
+        fig, ax, mass_handles,
+        [rf"{m} $M_\odot$" for m in plotted_masses], used_phases,
+    )
 
     out_dir = out_dir or os.path.join(utils.PLOTS_ROOT, utils.RESEARCH, "radius_time")
     os.makedirs(out_dir, exist_ok=True)

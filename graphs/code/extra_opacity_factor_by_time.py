@@ -252,7 +252,10 @@ def plot(x_axis: str, x_units: str, y_axis: str, y_units: str):
                     break
                 profiles.append(f_path)
                 prof = mr.MesaData(f_path)
-                if not hasattr(prof, x_axis) or not hasattr(prof, y_axis):
+                # profile_column picks the column that holds the opacity
+                # factor for this run's scheme (por_f or extra_opacity_factor).
+                if (not hasattr(prof, x_axis)
+                        or utils.profile_column(prof, y_axis) is None):
                     print(f"corrupted {j}")
                     continue
                 all_x_data.append(getattr(prof, x_axis))
@@ -272,11 +275,12 @@ def plot(x_axis: str, x_units: str, y_axis: str, y_units: str):
             # Fill matrix with interpolated data
             for j_index, f_path in enumerate(profiles):
                 prof = mr.MesaData(f_path)
-                if not hasattr(prof, y_axis):
+                column = utils.profile_column(prof, y_axis)
+                if column is None:
                     print(f"corrupted {j_index}")
                     continue
                 x_data = np.array(getattr(prof, x_axis), dtype=float)
-                y_data = np.array(getattr(prof, y_axis), dtype=float)
+                y_data = np.array(column, dtype=float)
 
                 # Interpolate y_data onto common_x grid
                 y_interp = np.interp(common_x, x_data, y_data)

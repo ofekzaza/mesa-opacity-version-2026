@@ -124,16 +124,13 @@ def make_figure(out_dir=""):
     """Render Figure 1 and return the list of saved paths."""
     validate()
     plotstyle.apply()
-    # Embed TrueType rather than Type 3 fonts in the vector PDF, as required
-    # by most astronomy journals.
-    plt.rcParams.update({"pdf.fonttype": 42, "ps.fonttype": 42})
 
     gamma = np.linspace(0.0, 6.0, 3001)
     ft = target_factor(gamma)
     fk = actual_multiplier(gamma)
     fk_one = float(actual_multiplier(1.0))
 
-    fig, ax = plt.subplots(figsize=(3.45, 2.6))
+    fig, ax = plt.subplots(figsize=(plotstyle.COLUMN_WIDTH, 2.6))
     fig.subplots_adjust(left=0.155, right=0.985, bottom=0.165, top=0.975)
     ax.set_axisbelow(True)
 
@@ -141,12 +138,12 @@ def make_figure(out_dir=""):
     # initially full-height; they are trimmed below the legend after layout
     # so the legend sits on a clean background.
     thr_line, = ax.plot(
-        [GAMMA_THRESHOLD, GAMMA_THRESHOLD], [0.1, 1.05],
+        [GAMMA_THRESHOLD, GAMMA_THRESHOLD], [0.1, 1.07],
         color=REFERENCE_COLOR, linewidth=0.8,
         linestyle=(0, (4.0, 2.5)), zorder=1,
     )
     edd_line, = ax.plot(
-        [1.0, 1.0], [0.1, 1.05],
+        [1.0, 1.0], [0.1, 1.07],
         color=FAINT_COLOR, linewidth=0.6,
         linestyle=(0, (1.5, 1.8)), zorder=1,
     )
@@ -158,14 +155,14 @@ def make_figure(out_dir=""):
     # The target factor is drawn above the actual multiplier so that the
     # dashed curve remains visible where the two coincide at f = 1.
     actual_line, = ax.plot(
-        gamma, fk, color=ACTUAL_COLOR, linewidth=2.0,
+        gamma, fk, color=ACTUAL_COLOR, linewidth=1.6,
         solid_capstyle="round", zorder=4,
-        label="Actual POR multiplier",
+        label=r"Opacity factor $f_\kappa$",
     )
     target_line, = ax.plot(
-        gamma, ft, color=TARGET_COLOR, linewidth=1.25,
+        gamma, ft, color=TARGET_COLOR, linewidth=1.2,
         linestyle=(0, (5.5, 2.2)), dash_capstyle="butt", zorder=5,
-        label="Target factor",
+        label=r"Target factor $f_{\rm t}$",
     )
 
     # Threshold annotation, placed in the empty region to the left of the
@@ -173,32 +170,27 @@ def make_figure(out_dir=""):
     ax.text(
         0.60, 0.55, r"Threshold: $\Gamma_0 = 0.8$",
         rotation=90, ha="center", va="center",
-        fontsize=7, color="#404040",
-    )
-
-    # Classical Eddington limit: subtle line, labelled just above the curves.
-    ax.text(
-        1.04, 1.038, r"$\Gamma = 1$",
-        ha="left", va="top", fontsize=7, color=REFERENCE_COLOR,
+        fontsize=7.5, color="#404040",
     )
 
     # Lower asymptotic limit of the actual multiplier.
     ax.text(
         5.95, 0.884, r"$f_\kappa \to 1-\alpha = 0.9$",
-        ha="right", va="top", fontsize=7, color="#404040",
+        ha="right", va="top", fontsize=7.5, color="#404040",
     )
 
-    # Actual reduction at the Eddington limit.
+    # Actual reduction at the classical Eddington limit (the faint vertical
+    # line); one label names both the line and the size of the reduction.
     ax.plot(
         [1.0], [fk_one], marker="o", linestyle="none",
         markersize=3.6, markerfacecolor=ACTUAL_COLOR,
         markeredgecolor="white", markeredgewidth=0.6, zorder=6,
     )
     ax.annotate(
-        "1.67% reduction",
-        xy=(1.0, fk_one), xytext=(1.92, 1.004),
+        rf"$\Gamma=1$: {100.0 * (1.0 - fk_one):.2f} per cent lower",
+        xy=(1.0, fk_one), xytext=(1.75, 1.022),
         textcoords="data", ha="left", va="center",
-        fontsize=7, color="#333333",
+        fontsize=7.5, color="#333333",
         arrowprops=dict(
             arrowstyle="-", color="#555555", linewidth=0.6,
             shrinkA=1.5, shrinkB=2.0,
@@ -209,9 +201,9 @@ def make_figure(out_dir=""):
     # Axes and ticks.  The 0.1 vertical spacing keeps the small differences
     # between the two curves readable without any axis distortion.
     ax.set_xlim(0.0, 6.0)
-    ax.set_ylim(0.1, 1.05)
+    ax.set_ylim(0.1, 1.07)
     ax.set_xlabel(r"$\Gamma = L_{\mathrm{rad}}/L_{\mathrm{Edd}}$")
-    ax.set_ylabel("Opacity multiplier")
+    ax.set_ylabel("Opacity factor")
     ax.xaxis.set_major_locator(MultipleLocator(1.0))
     ax.xaxis.set_minor_locator(MultipleLocator(0.5))
     ax.yaxis.set_major_locator(MultipleLocator(0.1))
@@ -244,8 +236,8 @@ def make_figure(out_dir=""):
 
     out_dir = out_dir or f"{utils.PLOTS_ROOT}/por_prescription"
     os.makedirs(out_dir, exist_ok=True)
-    # No extension here: save_figure appends ".png" and ".pdf" to the base
-    # name, producing exactly figure1_por_opacity_prescription.png/.pdf.
+    # save_figure adds each format's extension to the base name, giving
+    # figure1_por_opacity_prescription.png and .pdf.
     out_base = os.path.join(out_dir, "figure1_por_opacity_prescription")
     plotstyle.save_figure(fig, out_base, formats=("png", "pdf"),
                           bbox_inches="tight")

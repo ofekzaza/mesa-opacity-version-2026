@@ -28,9 +28,11 @@ ISO_LABELS = {
     "fe54": r"$^{54}$Fe",
     "fe56": r"$^{56}$Fe",
 }
+# Colours are all dark enough to read on white; with up to 14 curves the dash
+# pattern (ISO_LINESTYLES) carries half of the distinction.
 ISO_COLORS = {
     "h1": "#1f77b4",
-    "he3": "#aec7e8",
+    "he3": "#5b8db8",
     "he4": "#ff7f0e",
     "c12": "#2ca02c",
     "n14": "#d62728",
@@ -38,13 +40,29 @@ ISO_COLORS = {
     "ne20": "#8c564b",
     "mg24": "#e377c2",
     "si28": "#7f7f7f",
-    "s32": "#bcbd22",
-    "ar36": "#17becf",
-    "ca40": "#9edae5",
-    "fe52": "#dbdb8d",
-    "fe54": "#c5b0d5",
-    "fe56": "#f15854",
+    "s32": "#9a9b1c",
+    "ar36": "#17a2b8",
+    "ca40": "#000000",
+    "fe52": "#b8860b",
+    "fe54": "#1b2a6b",
+    "fe56": "#8b0000",
 }
+_DASH = (0, (4, 1.4))
+_DOT = (0, (1, 1.1))
+_DASHDOT = (0, (4, 1.2, 1, 1.2))
+ISO_LINESTYLES = {
+    "h1": "-", "he3": _DOT, "he4": "-",
+    "c12": _DASH, "n14": _DOT, "o16": _DASHDOT,
+    "ne20": _DASH, "mg24": _DOT, "si28": _DASHDOT,
+    "s32": _DASH, "ar36": _DOT, "ca40": _DASHDOT,
+    "fe52": _DASH, "fe54": _DOT, "fe56": "-",
+}
+
+# Lowest mass fraction shown.  An isotope that never rises above it is left
+# out of the plot and of the legend.
+MASS_FRACTION_FLOOR = 1e-4
+
+FIGSIZE = (plotstyle.COLUMN_WIDTH, 2.9)
 
 
 def _get_valid_isos(prof) -> list[str]:
@@ -58,29 +76,46 @@ def _get_valid_isos(prof) -> list[str]:
     return valid
 
 
-def _mass_fraction_pct(value, pos=None):
-    """Tick formatter: mass fraction (0-1) as a short percentage."""
-    if value == 0:
-        return "0"
-    pct = value * 100.0
-    if pct >= 10:
-        return f"{pct:.0f}"
-    if pct >= 1:
-        return f"{pct:.1f}".rstrip("0").rstrip(".")
-    return f"{pct:.2f}".rstrip("0").rstrip(".")
+def _visible(values) -> bool:
+    values = np.asarray(values, dtype=float)
+    values = values[np.isfinite(values)]
+    return values.size > 0 and float(values.max()) > MASS_FRACTION_FLOOR
 
 
-def _setup_ax(ax):
-    ax.set_ylabel("Mass fraction (%)")
-    ax.set_yscale("symlog", linthresh=0.01)
-    ax.yaxis.set_major_formatter(mpl.ticker.FuncFormatter(_mass_fraction_pct))
+def _draw_isotopes(ax, x, curves: dict) -> bool:
+    """Draw one curve per isotope that is visible above the floor."""
+    drawn = False
+    for iso, values in curves.items():
+        if not _visible(values):
+            continue
+        ax.plot(
+            x, values,
+            label=ISO_LABELS.get(iso, iso),
+            color=ISO_COLORS.get(iso, "#333333"),
+            linestyle=ISO_LINESTYLES.get(iso, "-"),
+            linewidth=1.1,
+        )
+        drawn = True
+    return drawn
+
+
+def _setup_ax(ax, ylabel="Mass fraction"):
+    """Logarithmic mass-fraction axis, legend in a strip above the plot."""
+    ax.set_ylabel(ylabel)
+    ax.set_yscale("log")
+    ax.set_ylim(MASS_FRACTION_FLOOR, 1.5)
     plotstyle.grid(ax)
-    # Legend sits just outside the right edge of the plot.
-    plotstyle.legend(ax, loc="center left", bbox_to_anchor=(1.02, 0.5))
+    plotstyle.legend_above(ax, ncol=5, handlelength=2.2)
 
 
-def _finalize_ax(ax):
-    ax.set_ylim(bottom=0, top=1)
+def _out_dir(mass: int, name: str, phase: str) -> str:
+    out_dir = os.path.join(
+        utils.plots_base_dir(mass, phase),
+        "material_composition",
+        utils._canonical(name),
+    )
+    os.makedirs(out_dir, exist_ok=True)
+    return out_dir
 
 
 # ---------------------------------------------------------------------------
@@ -128,13 +163,6 @@ class CompositionEvolutionCollector:
     def render(self, mass: int, name: str, phase: str = "") -> None:
         if not self.model_numbers:
             return
-        out_dir = os.path.join(
-            utils.plots_base_dir(mass, phase),
-            f"plot{mass}m{'_' + phase if phase else ''}",
-            "material_composition",
-            utils._canonical(name),
-        )
-        os.makedirs(out_dir, exist_ok=True)
         _plot_abundance_evolution_from_data(
             self.model_numbers,
             self.star_ages,
@@ -143,7 +171,7 @@ class CompositionEvolutionCollector:
             mass,
             name,
             phase,
-            out_dir,
+            _out_dir(mass, name, phase),
         )
 
 
@@ -151,50 +179,20 @@ class CompositionEvolutionCollector:
 # Snapshot plots (operate on a single pre-loaded last profile)
 # ---------------------------------------------------------------------------
 
-def _plot_abundance_vs_logr(prof, mass: int, name: str, phase: str, out_dir: str) -> None:
+def _plot_abundance_profile(prof, x_axis: str, x_units: str, out_dir: str) -> None:
+    """Mass fractions through the star in the last saved profile."""
     valid_isos = _get_valid_isos(prof)
-    if not valid_isos:
+    x_data = getattr(prof, x_axis, None)
+    if not valid_isos or x_data is None:
         return
-    fig, ax = plt.subplots(figsize=(5.0, 3.75))
-    x_data = getattr(prof, "logR", None)
-    if x_data is not None:
-        for iso in valid_isos:
-            ax.plot(
-                x_data,
-                getattr(prof, iso),
-                label=ISO_LABELS.get(iso, iso),
-                color=ISO_COLORS.get(iso, "#333333"),
-                linewidth=1.2,
-            )
-        ax.set_xlabel(r"$\log(R/R_\odot)$")
-        _setup_ax(ax)
-        _finalize_ax(ax)
-    plt.tight_layout()
-    out_path = f"{out_dir}/abundance_vs_logR.png"
-    plotstyle.save_figure(fig, out_path)
-    print(f"Saved: {out_path}")
-
-
-def _plot_abundance_vs_logrho(prof, mass: int, name: str, phase: str, out_dir: str) -> None:
-    valid_isos = _get_valid_isos(prof)
-    if not valid_isos:
+    fig, ax = plt.subplots(figsize=FIGSIZE)
+    if not _draw_isotopes(ax, x_data, {iso: getattr(prof, iso) for iso in valid_isos}):
+        plt.close(fig)
         return
-    fig, ax = plt.subplots(figsize=(5.0, 3.75))
-    x_data = getattr(prof, "logRho", None)
-    if x_data is not None:
-        for iso in valid_isos:
-            ax.plot(
-                x_data,
-                getattr(prof, iso),
-                label=ISO_LABELS.get(iso, iso),
-                color=ISO_COLORS.get(iso, "#333333"),
-                linewidth=1.2,
-            )
-        ax.set_xlabel(r"$\log(\rho\,[\mathrm{g\,cm^{-3}}])$")
-        _setup_ax(ax)
-        _finalize_ax(ax)
-    plt.tight_layout()
-    out_path = f"{out_dir}/abundance_vs_logRho.png"
+    ax.set_xlabel(utils.format_axis_label(x_axis, x_units))
+    _setup_ax(ax)
+    fig.tight_layout()
+    out_path = f"{out_dir}/abundance_vs_{x_axis}.png"
     plotstyle.save_figure(fig, out_path)
     print(f"Saved: {out_path}")
 
@@ -202,52 +200,38 @@ def _plot_abundance_vs_logrho(prof, mass: int, name: str, phase: str, out_dir: s
 def _plot_abundance_evolution_from_data(
     model_numbers, star_ages, iso_avgs, valid_isos, mass, name, phase, out_dir
 ) -> None:
+    """Whole-star (mass-weighted) mean mass fractions against model number."""
     model_numbers = np.array(model_numbers)
     star_ages = np.array(star_ages)
-
-    for iso in valid_isos:
-        iso_avgs[iso] = np.array(iso_avgs[iso])
-
-    used_isos = [iso for iso in valid_isos if not all(np.isnan(iso_avgs[iso]))]
 
     sort_idx = np.argsort(model_numbers)
     model_numbers = model_numbers[sort_idx]
     star_ages = star_ages[sort_idx]
-    for iso in valid_isos:
-        iso_avgs[iso] = iso_avgs[iso][sort_idx]
+    curves = {iso: np.array(iso_avgs[iso])[sort_idx] for iso in valid_isos}
 
-    fig, ax = plt.subplots(figsize=(5.0, 3.75))
-    for iso in used_isos:
-        ax.plot(
-            model_numbers,
-            iso_avgs[iso],
-            label=ISO_LABELS.get(iso, iso),
-            color=ISO_COLORS.get(iso, "#333333"),
-            linewidth=1.2,
-        )
-    ax.set_xlabel("Model Number")
-    _setup_ax(ax)
-    _finalize_ax(ax)
+    fig, ax = plt.subplots(figsize=FIGSIZE)
+    if not _draw_isotopes(ax, model_numbers, curves):
+        plt.close(fig)
+        return
+    _setup_ax(ax, ylabel="Mean mass fraction in the star")
 
     if len(model_numbers) > 1:
-        # One age label per model-number mark: mirror the bottom-axis ticks
-        # exactly, so every mark gets its own star age and labels can't
-        # drift onto the wrong mark or intersect each other.
-        ax.xaxis.set_major_locator(mpl.ticker.MaxNLocator(6, integer=True))
-        sec_ax = ax.secondary_xaxis("top")
-        sec_ax.set_xticks(ax.get_xticks())
-        sec_ax.set_xticklabels(
-            [
-                utils.format_star_age(
-                    float(np.interp(t, model_numbers, star_ages))
-                )
-                for t in ax.get_xticks()
-            ],
-            fontsize=6.5,
-        )
-        sec_ax.set_xlabel("Star Age", fontsize=8)
+        # The age of each marked model is written under its model number.
+        ax.set_xlim(float(model_numbers[0]), float(model_numbers[-1]))
+        ax.xaxis.set_major_locator(mpl.ticker.MaxNLocator(4, integer=True))
+        ticks = [t for t in ax.get_xticks()
+                 if model_numbers[0] <= t <= model_numbers[-1]]
+        ax.set_xticks(ticks)
+        ax.set_xticklabels([
+            f"{int(t)}\n"
+            f"{utils.format_star_age(float(np.interp(t, model_numbers, star_ages)))}"
+            for t in ticks
+        ])
+        ax.set_xlabel("Model number (age below)")
+    else:
+        ax.set_xlabel("Model number")
 
-    plt.tight_layout()
+    fig.tight_layout()
     out_path = f"{out_dir}/abundance_evolution.png"
     plotstyle.save_figure(fig, out_path)
     print(f"Saved: {out_path}")
@@ -269,15 +253,9 @@ def load_last_profile(mass: int, name: str) -> "mr.MesaData | None":
 
 def plot_snapshots(prof, mass: int, name: str, phase: str = "") -> None:
     """Render abundance-vs-logR and abundance-vs-logRho from a pre-loaded profile."""
-    out_dir = os.path.join(
-        utils.plots_base_dir(mass, phase),
-        f"plot{mass}m{'_' + phase if phase else ''}",
-        "material_composition",
-        utils._canonical(name),
-    )
-    os.makedirs(out_dir, exist_ok=True)
-    _plot_abundance_vs_logr(prof, mass, name, phase, out_dir)
-    _plot_abundance_vs_logrho(prof, mass, name, phase, out_dir)
+    out_dir = _out_dir(mass, name, phase)
+    _plot_abundance_profile(prof, "logR", "", out_dir)
+    _plot_abundance_profile(prof, "logRho", "g/cm^3", out_dir)
 
 
 def plot(mass: int, name: str, phase: str = "") -> None:

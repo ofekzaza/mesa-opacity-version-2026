@@ -36,6 +36,7 @@ import numpy as np
 import matplotlib.patheffects as pe
 from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.patches import Patch
+from matplotlib.path import Path
 
 try:
     from numba import njit
@@ -105,12 +106,18 @@ BURN_GROUPS = [
 BURN_THRESHOLD = 1e-4
 
 # A zone is part of a porosity-reduction region when the opacity factor is
-# below this value.
-REDUCTION_LIMIT = 1.0 - 1e-6
+# below this value (shared with the heatmaps).
+REDUCTION_LIMIT = utils.REDUCTION_LIMIT
 
-# Porosity-reduction shading is split into steps of this size (2.5 %).  Each
-# step towards a smaller opacity factor is drawn darker.
-REDUCTION_STEP = 0.025
+# Porosity-reduction zones are shaded by how much of the opacity is removed
+# (1 - f_kappa): one grey per band, darker for a stronger reduction.  Each
+# entry is (upper edge of the band, fill colour, legend label).  Without the
+# bands a 0.1 per cent reduction looks the same as a 50 per cent one.
+REDUCTION_BANDS = [
+    (0.01, (0.35, 0.35, 0.35, 0.10), "below 1 per cent"),
+    (0.10, (0.35, 0.35, 0.35, 0.30), "1 to 10 per cent"),
+    (1.00, (0.35, 0.35, 0.35, 0.55), "above 10 per cent"),
+]
 
 # Per-channel reaction inventory (Julia's 24-channel set): name, display
 # label, and color.  Used for the translucent channel overlay on top of the
@@ -236,6 +243,32 @@ def _arr(prof, name):
         return None
     a = np.asarray(getattr(prof, name), dtype=float)
     return np.nan_to_num(a, nan=0.0, posinf=0.0, neginf=0.0)
+
+
+def _texture_marker(xs, ys):
+    """Open path used as a legend marker (same shape as the plot texture)."""
+    return Path(np.column_stack([xs, ys]))
+
+
+# Legend markers that repeat the textures drawn inside the zones, so the
+# legend explains the spirals and the wavy lines as well as the borders.
+_t = np.linspace(0.0, 3.0 * np.pi, 56)
+_r = np.linspace(0.15, 1.0, 56)
+SPIRAL_MARKER = _texture_marker(_r * np.cos(_t), _r * np.sin(_t))
+_t = np.linspace(-0.5, 0.5, 25)
+SNAKE_MARKER = _texture_marker(0.28 * np.sin(6.0 * np.pi * _t), 2.0 * _t)
+del _t, _r
+
+
+def _texture_handle(label, color, linestyle, marker, *, linewidth=0.8,
+                    markersize=6.0, marker_color=None):
+    """Legend entry: the zone's border line with its texture symbol on it."""
+    return plt.Line2D(
+        [], [], color=color, linewidth=linewidth, linestyle=linestyle,
+        marker=marker, markersize=markersize, markerfacecolor="none",
+        markeredgecolor=marker_color or color, markeredgewidth=0.7,
+        label=label,
+    )
 
 
 class KippenhahnCollector:
@@ -383,10 +416,9 @@ class KippenhahnCollector:
             print(f"    KIPPENHAHN: no profiles collected for {mass}m-{name}")
             return
 
-        phase_suffix = f"_{phase}" if phase else ""
         out_dir = os.path.join(
             utils.plots_base_dir(mass, phase),
-            f"plot{mass}m{phase_suffix}", "kippenhahn",
+            "kippenhahn",
         )
         os.makedirs(out_dir, exist_ok=True)
 
@@ -529,7 +561,7 @@ class KippenhahnCollector:
             chan_grid=chan_grid[:, reorder],
             surface=surface[reorder],
             core_lines=core_ttl,
-            x_label="Star time to live",
+            x_label=utils.TIME_LEFT_LABEL,
             x_scale=ttl_scale,
             x_unit=ttl_unit,
             log_x=True,
@@ -625,11 +657,9 @@ class KippenhahnCollector:
                     dash_alpha=0.40, zorder=2,
                     dash=(0, (1, 1)),
                 )
-                mix_handles.append(
-                    plt.Line2D([], [], color="#666666", linewidth=0.7,
-                               linestyle=(0, (1, 1)),
-                               label="Convection")
-                )
+                mix_handles.append(_texture_handle(
+                    "Convection", "#666666", (0, (1, 1)), SPIRAL_MARKER,
+                ))
                 continue
             if code == 3 and mask.any():
                 semi_mask = mask > 0.0
@@ -641,11 +671,9 @@ class KippenhahnCollector:
                     alpha=0.50, linestyles=[(0, (1, 1))],
                     zorder=2,
                 )
-                mix_handles.append(
-                    plt.Line2D([], [], color="#17BECF", linewidth=0.7,
-                               linestyle=(0, (1, 1)),
-                               label="Semiconvection")
-                )
+                mix_handles.append(_texture_handle(
+                    "Semiconvection", "#17BECF", (0, (1, 1)), SPIRAL_MARKER,
+                ))
                 continue
             if code == -1:
                 hatch = ""
@@ -696,11 +724,10 @@ class KippenhahnCollector:
                 dash_alpha=0.50, zorder=4,
                 dash=(0, (1, 1)),
             )
-            inv_handles.append(
-                plt.Line2D([], [], color="#1F77B4", linewidth=1.0,
-                           linestyle=(0, (1, 1)),
-                           label="Temperature inversion")
-            )
+            inv_handles.append(_texture_handle(
+                "Temperature inversion", "#1F77B4", (0, (1, 1)),
+                r"$\downarrow$",
+            ))
 
         # Density inversion and porosity reduction can cover the same outer-envelope
         # zones.  Draw both fills (porosity underneath, translucent amber
@@ -723,11 +750,10 @@ class KippenhahnCollector:
                 dash_alpha=0.50, zorder=4.5,
                 dash=(0, (1.5, 1)),
             )
-            dens_inv_handles.append(
-                plt.Line2D([], [], color=dens_inv_colour, linewidth=1.0,
-                           linestyle=(0, (1.5, 1)),
-                           label="Density inversion")
-            )
+            dens_inv_handles.append(_texture_handle(
+                "Density inversion", dens_inv_colour, (0, (1.5, 1)),
+                r"$\uparrow$",
+            ))
 
         # 5. Porosity reduction: light grey fill with a dashed Julia-style
         # outline, plus the "snake" texture inside the reduced region.
@@ -735,12 +761,22 @@ class KippenhahnCollector:
         red_mask = (red_grid > 0.0).astype(float)
         if can_contour and red_mask.any():
             red_plot = np.where(red_grid > 0.0, red_grid, np.nan)
-            # Light translucent uniform fill (strength information is kept in
-            # the band levels below via the outline, but the fill stays calm).
-            ax.contourf(
-                x, y, red_plot, levels=[0.0, 1.0],
-                colors=[(0.45, 0.45, 0.45, 0.10)], zorder=3.4,
+            # Translucent grey fill, darker where the reduction is stronger
+            # (REDUCTION_BANDS).  Drawn cell by cell rather than as contours,
+            # so a band is exactly the cells whose reduction falls in it.
+            edges = [0.0] + [band[0] for band in REDUCTION_BANDS]
+            edges[-1] = max(edges[-1], 1.0 + 1e-9)
+            band_cmap = ListedColormap([band[1] for band in REDUCTION_BANDS])
+            band_cmap.set_bad((0.0, 0.0, 0.0, 0.0))
+            ax.pcolormesh(
+                x, y, red_plot, cmap=band_cmap,
+                norm=BoundaryNorm(edges, band_cmap.N),
+                shading="nearest", zorder=3.4, rasterized=True,
             )
+            used_bands = [
+                k for k in range(len(REDUCTION_BANDS))
+                if np.any((red_grid > edges[k]) & (red_grid <= edges[k + 1]))
+            ]
             # Border: solid except on the parts that overlap another bordered
             # zone, where it is stippled.
             _draw_split_border(
@@ -750,11 +786,15 @@ class KippenhahnCollector:
                 dash_alpha=0.50, zorder=5,
                 dash=(0, (2, 1.5)),
             )
-            red_handles.append(
-                plt.Line2D([], [], color="#1F1F1F", linewidth=0.85,
-                           linestyle=(0, (2, 1.5)),
-                           label="POR zone")
-            )
+            red_handles.append(_texture_handle(
+                "POR zone, opacity lowered:", "#1F1F1F", (0, (2, 1.5)),
+                SNAKE_MARKER, markersize=8.0,
+            ))
+            red_handles += [
+                Patch(facecolor=REDUCTION_BANDS[k][1], edgecolor="#1F1F1F",
+                      linewidth=0.4, label="  " + REDUCTION_BANDS[k][2])
+                for k in used_bands
+            ]
 
         # 6. Overlap outline.  Draw the dark porosity border along the shared
         # boundary and an amber dashed line on top of it.  The equal on/off
@@ -775,8 +815,7 @@ class KippenhahnCollector:
                 linewidths=1.0, alpha=0.70, zorder=5.2,
             )
 
-        # 7. Surface and core boundaries.  Use the same red dashed style as the
-        # star boundaries in the heat maps.  Lift the surface line a little
+        # 7. Surface and core boundaries.  Lift the surface line a little
         # above the true surface and draw it in the first (background) layer so
         # it cannot hide the density_inversion and porosity-reduction outlines.
         surface_offset = SURFACE_OFFSET_FRAC * (
@@ -812,7 +851,9 @@ class KippenhahnCollector:
             )
         )
         ax.set_ylabel(r"Enclosed mass $M_r$ ($M_\odot$)")
-        plotstyle.grid(ax, which="major")
+        # No grid: its lines would cross the filled zones and read as
+        # boundaries.
+        ax.grid(False)
 
         # Dominant-group legend handles temporarily disabled with the base
         # burning layer.
@@ -827,7 +868,7 @@ class KippenhahnCollector:
             + red_handles + core_handles
             + [
                 plt.Line2D(
-                    [], [], color="red", linewidth=1.5, linestyle="--",
+                    [], [], color="red", linewidth=0.9, linestyle="--",
                     label="Stellar surface",
                 )
             ]
@@ -835,8 +876,8 @@ class KippenhahnCollector:
         )
         leg = ax.legend(
             handles=all_handles, loc="center left",
-            bbox_to_anchor=(1.02, 0.5), fontsize=6.8,
-            framealpha=0.9, handlelength=2.0, handletextpad=0.5,
+            bbox_to_anchor=(1.02, 0.5), fontsize=7.5,
+            framealpha=0.9, handlelength=2.6, handletextpad=0.5,
             labelspacing=0.3, borderaxespad=0.4,
         )
         leg.get_frame().set_facecolor("white")
@@ -872,7 +913,7 @@ class KippenhahnCollector:
         for ci, (xm, ym) in label_positions.items():
             ax.text(
                 xm, ym, CHANNELS[ci - 1][1],
-                fontsize=6.5, ha="center", va="center",
+                fontsize=7, ha="center", va="center",
                 color="black", zorder=8,
             )
 
@@ -914,7 +955,7 @@ class KippenhahnCollector:
                 t.set_color(s[2])
             ax_top.tick_params(axis="x", labelsize=8, length=4,
                                labeltop=True, top=True)
-            ax_top.set_xlabel("Phase start", fontsize=9)
+            ax_top.set_xlabel("Onset of core burning", fontsize=9)
 
         plotstyle.save_figure(fig, out_path)
         print(f"    Saved: {out_path}")
