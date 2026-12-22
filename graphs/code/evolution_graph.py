@@ -224,7 +224,6 @@ def _draw_tau_figure(
     xlabel,
     out_path,
     invert_x,
-    mass_initial,
     secondary_age=None,
 ):
     """Render one tau plot, optionally annotating model ticks with star age."""
@@ -256,10 +255,7 @@ def _draw_tau_figure(
     ax.set_ylim(max(lo, -1.0), min(hi, 1.0))
     plotstyle.grid()
 
-    title = None
-    if mass_initial is not None and np.isfinite(mass_initial):
-        title = f"$M_{{\\rm init}}={mass_initial:.4g}\\,M_\\odot$"
-    plotstyle.legend_above(ax, ncol=1, title=title, title_fontsize=8)
+    plotstyle.legend_above(ax, ncol=1)
 
     if secondary_age is not None:
         lo, hi = float(np.min(x)), float(np.max(x))
@@ -293,7 +289,6 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
     number axis with the corresponding star age printed under each tick.
     """
     data = None
-    mass_initial = None
 
     for name in names:
         if "POR" not in name:
@@ -331,7 +326,6 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
             mn = mn[order]
 
         Ht_pct = 100.0 * Ht_total / M
-        mass_initial = M[0]
 
         def _fr(x, t):
             x = np.asarray(x, dtype=float)
@@ -387,7 +381,6 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
         xlabel=utils.TIME_LEFT_LABEL,
         out_path=f"{out_dir}/tau_M_H_HT_vs_time.png",
         invert_x=True,
-        mass_initial=mass_initial,
     )
 
     # Model-number version, with the corresponding star age under each tick.
@@ -406,7 +399,6 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
             xlabel="Model number (age below)",
             out_path=f"{out_dir}/tau_M_H_HT_vs_model_number.png",
             invert_x=False,
-            mass_initial=mass_initial,
             secondary_age=age_model,
         )
     else:

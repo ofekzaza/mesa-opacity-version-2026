@@ -302,6 +302,9 @@ def plot(x_axis: str, x_units: str, y_axis: str, y_units: str):
             plt.colorbar(label=utils.format_axis_label(y_axis, y_units))
             plt.xlabel("Profile Index")
             plt.ylabel(utils.format_axis_label(x_axis, x_units))
+            if x_axis == "logRho":
+                # Surface (low density) at the top, centre at the bottom.
+                plt.gca().invert_yaxis()
             plt.title(f"Mass {mass}: {y_axis} vs {x_axis}")
             plt.tight_layout()
             os.makedirs(utils.plots_base_dir(mass), exist_ok=True)

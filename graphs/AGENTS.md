@@ -17,6 +17,10 @@ research, the layout and how runs are named.
 Python 3.12 via `uv`: set up with `uv sync`, run with `uv run <script>`. Plots
 use the headless `Agg` backend.
 
+From the repository root, `uv run graphs <args>` runs `main.py` with those
+arguments (`graphs/__main__.py` hands them on), and so does `./plot.sh <args>`,
+which also works from any other folder.
+
 **Speed.** Each figure is saved as PNG and PDF; `PLOT_FORMATS=png` skips the
 PDFs while iterating. In the PDFs the heatmap and Kippenhahn colour maps are
 stored as 300-dpi images (`rasterized=True`), because a vector cell per zone
@@ -52,13 +56,23 @@ paper as they are. `plotstyle.py` holds what they share:
   zones don't flatten the plot and two runs can be compared panel to panel.
   The data is not changed: curves run off the frame, the colour bar shows an
   arrow, and the comparison plots print the full span of the data.
-- *POR strength.* The opacity factor has two heatmaps: the factor itself
-  (`extra_opacity_factor`) and the reduction, one minus the factor, on a
-  logarithmic scale fixed at 0.01 to 100 per cent (`opacity_reduction`), with
-  zones that have no reduction in grey. The Kippenhahn diagram shades POR
-  zones in three bands (below 1, 1 to 10, above 10 per cent).
-- *Thresholds.* The Gamma_eff heatmap outlines where the ratio crosses 1 and,
-  for a POR run, the run's own threshold. `utils.por_threshold` reads that
+- *POR strength.* The opacity factor has two heatmaps, and both draw the
+  zones POR leaves alone (factor 1) in a very pale cool tint and share one
+  warm colour scale (darker is a stronger reduction), so every coloured cell is
+  a zone where the opacity is lowered. `extra_opacity_factor` shows the
+  factor on a linear scale that ends at 100 per cent and starts at a round
+  value below the run's lowest factor (90 when it never goes under 90).
+  `opacity_reduction` shows one minus the factor on a logarithmic scale fixed
+  at 0.01 to 100 per cent, which separates the weak reductions that all look
+  alike on the linear scale. The Kippenhahn diagram shades POR zones in
+  three bands (below 1, 1 to 10, above 10 per cent).
+- *Heatmap layout.* Maps against density have the surface at the top and
+  the centre at the bottom (the density axis is turned). Heatmaps and
+  Kippenhahn diagrams go in one folder per model, like the composition
+  plots: `heatmap/<model>/<quantity>_vs_density_and_<age|time_left>.png`,
+  `kippenhahn/<model>/kippenhahn_vs_mass_xstar_age.png`.
+- *Thresholds.* For a POR run, the Gamma_eff heatmap outlines where the ratio
+  crosses the run's own threshold. `utils.por_threshold` reads that
   from the run (inlist `x_ctrl(1)`, or the `threshold` parameter of the old
   hook). An outline shorter than 4 pt on the page (a crossing in one or two
   cells) is not drawn.
@@ -67,9 +81,19 @@ paper as they are. `plotstyle.py` holds what they share:
   layers, and the map has room for one value there: it keeps the strongest
   (highest Gamma_eff, strongest reduction; `HEAT_MAP._on_grid`). Sorting the
   zones by density instead interleaves the layers and draws stripes.
-- *Log time axis.* On "time left" heatmaps the border between two profiles'
-  columns is half way between them on the log axis. The last profile (zero
-  time left) is not on the axis.
+- *POR regions too small to see.* On the two POR maps, a region of reduced
+  zones narrower or shorter than 0.7 pt on the page (a few zones in one
+  profile, or late profiles that the linear age axis squeezes into less than
+  a pixel) is drawn again at its own place and in its own colours, stretched
+  to that same 0.7 pt (never larger than a region left as it is) in the direction in which it is too thin
+  (`HEAT_MAP._thicken_small_regions`). Such features are therefore not to
+  scale; say so in a caption.
+- *Heatmap time axes.* Every heatmap is drawn twice: against the star's age
+  on a linear axis (`..._and_age.png`), which shows the long phases
+  in proportion, and against the time left to the end of the run on a log
+  axis (`..._and_time_left.png`), which opens up the short late phases. On the
+  log axis the border between two profiles' columns is half way between them
+  on that axis, and the last profile (zero time left) is not on the axis.
 
 **Run lookup.** The plot modules find a run with `utils.run_dir(mass, name)`
 and know nothing about the folder layout. `main.py` sets the area, model and

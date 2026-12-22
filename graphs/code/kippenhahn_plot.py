@@ -416,9 +416,10 @@ class KippenhahnCollector:
             print(f"    KIPPENHAHN: no profiles collected for {mass}m-{name}")
             return
 
+        # One folder per model, as for the composition plots.
         out_dir = os.path.join(
             utils.plots_base_dir(mass, phase),
-            "kippenhahn",
+            "kippenhahn", utils._canonical(name),
         )
         os.makedirs(out_dir, exist_ok=True)
 
@@ -567,7 +568,7 @@ class KippenhahnCollector:
             log_x=True,
             invert_x=True,
             y_lim=y_lim,
-            out_path=f"{out_dir}/{name}_vs_mass_xstar_age.png",
+            out_path=f"{out_dir}/kippenhahn_vs_mass_xstar_age.png",
         )
 
     # ------------------------------------------------------------------

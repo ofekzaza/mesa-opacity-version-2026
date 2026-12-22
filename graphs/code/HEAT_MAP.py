@@ -21,7 +21,17 @@ GAMMA_EFF_COLOUR_RANGE = (0.0, 2.0)
 # logarithmic scale.  Fixed, so the same colour is the same reduction in
 # every run.
 REDUCTION_COLOUR_RANGE = (0.01, 100.0)
-NO_REDUCTION_COLOUR = "#E6E6E6"
+# Inside the star where POR is off: a very pale cool tint.  It is lighter
+# than every colour of the reduction scale and of the opposite hue (the scale
+# is warm), so a weak reduction cannot blend into it, and it still tells the
+# star apart from the white outside it.
+NO_REDUCTION_COLOUR = "#EEF2F6"
+# The reduction scale leaves out the palest part of the colour map for the
+# same reason: its weakest colour is a clear orange, not a near-white yellow.
+REDUCTION_CMAP = "magma_r"
+REDUCTION_CMAP_START = 0.18
+# Maps that draw the zones POR leaves alone in that grey.
+GREY_WHERE_OFF = ("opacity_reduction", "extra_opacity_factor")
 THRESHOLD_COLOUR = "#1A7F37"
 
 # Where a profile reaches one density in several layers the map keeps the
@@ -30,6 +40,23 @@ LOWEST_IS_STRONGEST = ("extra_opacity_factor",)
 
 # Threshold outlines shorter than this on the page are not drawn.
 MIN_OUTLINE_PT = 4.0
+# A POR region narrower or shorter than this on the page (points) cannot be
+# seen; it is drawn again this thick, in its own colours (see
+# _thicken_small_regions).
+# The two are equal on purpose: a thickened region is then never drawn larger
+# than a region that is left as it is.  0.7 pt is three pixels at 300 dpi.
+MIN_VISIBLE_PT = 0.7
+THICKENED_PT = MIN_VISIBLE_PT
+
+# Words for the heatmap file names, which read
+# <quantity>_vs_<depth>_and_<time>.png, e.g. gamma_eff_vs_density_and_age.png.
+FILE_NAME_WORDS = {
+    "L_div_Ledd_effective": "gamma_eff",
+    "extra_opacity_factor": "opacity_factor",
+    "opacity_reduction": "opacity_reduction",
+    "logRho": "density",
+    "logT": "temperature",
+}
 
 
 class HeatMapCollector:
@@ -72,9 +99,6 @@ class HeatMapCollector:
             raise FileNotFoundError(f"No profiles collected for {mass}m-{name}")
         if normalize_map is None:
             normalize_map = {}
-        os.makedirs(os.path.join(
-            utils.plots_base_dir(mass, phase), "heatmap",
-        ), exist_ok=True)
         model_numbers = np.array(self.model_numbers)
         star_ages = np.array(self.star_ages)
         for va in self.value_axes:
@@ -122,7 +146,6 @@ def _render_heatmap(
         print(f"    HEATMAP: no data for {value_axis} in {mass}m-{name}, skipping")
         return
 
-    mn = model_numbers[valid_idx]
     sa = star_ages[valid_idx]
     Y = [Y_all[j] for j in valid_idx]
     VAL = [VAL_list[j] for j in valid_idx]
@@ -147,9 +170,8 @@ def _render_heatmap(
         with open("tmp.json", "w") as f:
             json.dump(np.where(np.isnan(DATA), None, DATA).tolist(), f)
 
-    for x_axis in ("model_number", "star_age"):
+    for x_axis in ("age", "star_age"):
         _draw_heatmap(
-            mn=mn,
             sa=sa,
             Y=Y,
             DATA=DATA,
@@ -204,6 +226,18 @@ def _on_grid(grid, y, values, strongest):
     return out
 
 
+def _reduction_cmap(strongest_first=False):
+    """The colour scale of the POR maps, light (weak) to dark (strong);
+    ``strongest_first`` turns it round for a map whose low values are the
+    strong ones."""
+    steps = np.linspace(REDUCTION_CMAP_START, 1.0, 256)
+    if strongest_first:
+        steps = steps[::-1]
+    return mcolors.LinearSegmentedColormap.from_list(
+        "por_reduction", plt.get_cmap(REDUCTION_CMAP)(steps)
+    )
+
+
 def _cell_edges(centres):
     """Borders of the cells around ``centres``: half way between neighbours,
     and as far again beyond the first and the last."""
@@ -216,22 +250,111 @@ def _cell_edges(centres):
     ))
 
 
-def _eddington_contours(ax, x, y, data, mass, name):
-    """Outline where the Eddington ratio crosses 1 and, for a POR run, the
-    run's own threshold.  Returns the legend entries of the lines drawn.
+def _connected_regions(mask):
+    """Group the True cells of ``mask`` (rows, columns) into regions of
+    touching cells.  Returns one (row0, row1, col0, col1, cells) per region:
+    its bounding box (end indices exclusive) and its cells as a list of
+    (column, first row, end row) runs."""
+    parent = []
+
+    def find(k):
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    runs = []            # (column, first row, end row)
+    previous = []        # indices into runs, for the column before
+    for col in range(mask.shape[1]):
+        step = np.diff(np.concatenate(([0], mask[:, col].astype(np.int8), [0])))
+        current = []
+        for first, end in zip(np.flatnonzero(step == 1),
+                              np.flatnonzero(step == -1)):
+            parent.append(len(runs))
+            current.append(len(runs))
+            runs.append((col, int(first), int(end)))
+            for other in previous:
+                if runs[other][1] < end and first < runs[other][2]:
+                    parent[find(other)] = find(current[-1])
+        previous = current
+    regions = {}
+    for k, run in enumerate(runs):
+        regions.setdefault(find(k), []).append(run)
+    out = []
+    for cells in regions.values():
+        cols = [c for c, _, _ in cells]
+        out.append((min(r for _, r, _ in cells), max(e for _, _, e in cells),
+                    min(cols), max(cols) + 1, cells))
+    return out
+
+
+def _thicken_small_regions(ax, x_edges, y_edges, values, cmap, norm):
+    """Draw the POR regions that are too small to see just thick enough.
+
+    A region of reduced zones narrower or shorter than MIN_VISIBLE_PT on the
+    page (a few zones in one profile, or many profiles inside a time span
+    that the axis squeezes into less than a pixel) prints as nothing.  Each
+    such region is drawn again at its own place with its own cell colours,
+    stretched to THICKENED_PT in the direction in which it is too thin.
+    Nothing else changes.  Call it once the axis limits and the layout are
+    final.
+    """
+    mask = np.isfinite(values)
+    if not mask.any():
+        return
+    to_points = 72.0 / ax.figure.dpi
+    to_page = ax.transData.transform
+    to_data = ax.transData.inverted().transform
+    frame = ax.bbox
+    size = THICKENED_PT / to_points
+    for row0, row1, col0, col1, cells in _connected_regions(mask):
+        corners = to_page([(x_edges[col0], y_edges[row0]),
+                           (x_edges[col1], y_edges[row1])])
+        if not np.isfinite(corners).all():
+            continue
+        (xa, ya), (xb, yb) = corners
+        if max(xa, xb) < frame.x0 or min(xa, xb) > frame.x1:
+            continue        # beyond the axis (the profile at zero time left)
+        width, height = abs(xb - xa) * to_points, abs(yb - ya) * to_points
+        if width >= MIN_VISIBLE_PT and height >= MIN_VISIBLE_PT:
+            continue
+        if width < MIN_VISIBLE_PT:
+            centre = min(max(0.5 * (xa + xb), frame.x0 + size / 2),
+                         frame.x1 - size / 2)
+            half = np.sign(xb - xa or 1.0) * size / 2
+            xa, xb = centre - half, centre + half
+        if height < MIN_VISIBLE_PT:
+            centre = min(max(0.5 * (ya + yb), frame.y0 + size / 2),
+                         frame.y1 - size / 2)
+            half = np.sign(yb - ya or 1.0) * size / 2
+            ya, yb = centre - half, centre + half
+        # Only this region's cells: its box may hold parts of others.
+        own = np.full((row1 - row0, col1 - col0), np.nan)
+        for col, first, end in cells:
+            own[first - row0:end - row0, col - col0] = values[first:end, col]
+        page_x = np.linspace(xa, xb, col1 - col0 + 1)
+        page_y = np.linspace(ya, yb, row1 - row0 + 1)
+        new_x = to_data(np.column_stack([page_x, np.full_like(page_x, ya)]))[:, 0]
+        new_y = to_data(np.column_stack([np.full_like(page_y, xa), page_y]))[:, 1]
+        ax.pcolormesh(new_x, new_y, own, cmap=cmap, norm=norm,
+                      shading="flat", rasterized=True, zorder=2.5)
+
+
+def _threshold_outline(ax, x, y, data, mass, name):
+    """For a POR run, outline where the Eddington ratio crosses the run's own
+    threshold.  Returns the legend entries of the lines drawn (none for a
+    run without POR).
 
     Call it once the axis limits are final: an outline shorter than
     MIN_OUTLINE_PT on the page (a crossing in one or two cells, which prints
     as a speck) is left out, and a level with nothing left gets no legend
     entry.
     """
-    levels = [(1.0, "black", r"$\Gamma_{\mathrm{eff}}=1$")]
-    threshold = utils.por_threshold(mass, name)
-    if threshold is not None and threshold != 1.0:
-        levels.append((
-            threshold, THRESHOLD_COLOUR, f"POR threshold ({threshold:g})",
-        ))
     handles = []
+    threshold = utils.por_threshold(mass, name)
+    if threshold is None:
+        return handles
+    levels = [(threshold, THRESHOLD_COLOUR, f"POR threshold ({threshold:g})")]
     # A log axis has no place for the profile at zero time left.
     on_axis = x > 0 if ax.get_xscale() == "log" else np.ones(len(x), bool)
     x, data = x[on_axis], data[:, on_axis]
@@ -262,7 +385,6 @@ def _eddington_contours(ax, x, y, data, mass, name):
 
 
 def _draw_heatmap(
-    mn,
     sa,
     Y,
     DATA,
@@ -276,23 +398,23 @@ def _draw_heatmap(
     phase_suffix,
     x_axis,
 ):
-    """Render one heatmap image with either model number or star age on the x axis."""
+    """Render one heatmap image against time.
+
+    ``x_axis`` is "age" (the star's age on a linear axis, which shows the
+    long phases in proportion) or "star_age" (time left to the end of the
+    run on a logarithmic axis, which opens up the short late phases that
+    the linear axis squeezes into its last pixels).
+    """
     n_v = DATA.shape[1]
 
-    # Sort columns by the chosen x axis
+    # Columns in order of age, for both axes.
+    order = np.argsort(sa, kind="stable")
+    x = sa[order].astype(float)
     if x_axis == "star_age":
-        order = np.argsort(sa)
-        x = sa[order]
-        t_end = x[-1]
-        x = t_end - x
-        x = np.maximum(x, 0.0)
-        secondary = mn[order]
-        file_suffix = "_xstar_age"
+        x = np.maximum(x[-1] - x, 0.0)
+        time_word = "time_left"
     else:
-        order = np.argsort(mn)
-        x = mn[order]
-        secondary = sa[order]
-        file_suffix = ""
+        time_word = "age"
 
     DATA = DATA[:, order]
     Y_sorted = [Y[k] for k in order]
@@ -327,7 +449,11 @@ def _draw_heatmap(
     cbar_ticks = None
     extra_handles = []
     if value_axis == "extra_opacity_factor":
-        data_for_plot = DATA * 100
+        # Zones where POR does nothing (factor 1) are left out of the colour
+        # scale and drawn in a flat grey, so "off" cannot be mistaken for
+        # "weak": every coloured cell is a zone where the opacity is lowered.
+        acting = DATA < utils.REDUCTION_LIMIT
+        data_for_plot = np.where(acting, DATA * 100, np.nan)
         cbar_label = utils.pretty_axis_name(value_axis) + " (per cent)"
     elif value_axis == "opacity_reduction":
         # Zones without a reduction are left out of the colour scale (a
@@ -346,16 +472,21 @@ def _draw_heatmap(
 
     if value_axis == "opacity_reduction":
         lo, hi = REDUCTION_COLOUR_RANGE
-        cmap = plt.get_cmap("magma_r").copy()
+        cmap = _reduction_cmap()
         norm = mcolors.LogNorm(vmin=lo, vmax=hi)
         if np.any(data_for_plot < lo):
             extend = "min"
-        inside = np.where(np.isfinite(DATA), 1.0, np.nan)
-        draw_map(inside, cmap=mcolors.ListedColormap([NO_REDUCTION_COLOUR]))
-        extra_handles.append(plt.Rectangle(
-            (0, 0), 1, 1, facecolor=NO_REDUCTION_COLOUR, edgecolor="none",
-            label="No reduction",
-        ))
+    elif value_axis == "extra_opacity_factor":
+        # A plain linear scale that ends at 100, starting from a round value
+        # below the lowest factor of the run (90 for a run that never goes
+        # under 90 per cent, so runs of one scheme share a scale).
+        lowest = np.nanmin(data_for_plot) if acting.any() else 100.0
+        scale_start = min(10.0 * math.floor((lowest + 1e-6) / 10.0), 90.0)
+        norm = mcolors.Normalize(vmin=scale_start, vmax=100.0)
+        # Same colours as the reduction map, turned round: a lower factor is
+        # a stronger reduction, so it is darker in both maps.
+        cmap = _reduction_cmap(strongest_first=True)
+        normalize = False
     elif normalize:
         # A run with no reduction at all is 100 everywhere.  The scale then
         # needs some width, or the whole map is drawn in the bottom colour
@@ -378,8 +509,15 @@ def _draw_heatmap(
         cbar_ticks = np.linspace(lo, hi, 5)
     else:
         norm = None
-    if value_axis == "opacity_reduction":
-        cmap.set_bad(alpha=0.0)   # the grey "no reduction" layer shows through
+    if value_axis in GREY_WHERE_OFF:
+        inside = np.where(np.isfinite(DATA), 1.0, np.nan)
+        draw_map(inside, cmap=mcolors.ListedColormap([NO_REDUCTION_COLOUR]))
+        extra_handles.append(plt.Rectangle(
+            (0, 0), 1, 1, facecolor=NO_REDUCTION_COLOUR, edgecolor="#B8C0C8",
+            linewidth=0.4,
+            label="No reduction",
+        ))
+        cmap.set_bad(alpha=0.0)   # the tinted layer shows through
     else:
         cmap.set_bad(color=ax.get_facecolor())
 
@@ -429,24 +567,25 @@ def _draw_heatmap(
         plt.xlabel(utils.TIME_LEFT_LABEL)
     else:
         ax.set_xlim(float(x.min()), float(x.max()))
-        ax.xaxis.set_major_locator(mticker.MaxNLocator(4, integer=True))
-        xticks = [t for t in ax.get_xticks() if x.min() <= t <= x.max()]
-        ax.set_xticks(xticks)
-        ax.set_xticklabels([
-            f"{int(t)}\n{utils.format_star_age(np.interp(t, x, secondary))}"
-            for t in xticks
-        ])
-        plt.xlabel("Model number (age below)")
+        ax.xaxis.set_major_locator(mticker.MaxNLocator(5))
+        utils.set_age_axis(ax, float(x.max()), label="Age")
 
     plt.ylabel(utils.format_axis_label(y_axis, y_units))
-    ax.set_ylim(float(y_edges[0]), float(y_edges[-1]))
+    if y_axis == "logRho":
+        # Density falls outward: turn the axis so the surface is at the top
+        # of the map and the centre at the bottom, the way a star is drawn.
+        ax.set_ylim(float(y_edges[-1]), float(y_edges[0]))
+    else:
+        ax.set_ylim(float(y_edges[0]), float(y_edges[-1]))
     plt.tight_layout()
 
     # After the layout, because the outlines are measured on the page.
     if value_axis == "L_div_Ledd_effective":
-        extra_handles += _eddington_contours(
+        extra_handles += _threshold_outline(
             ax, x, common_y, DATA, mass, name
         )
+    if value_axis in GREY_WHERE_OFF:
+        _thicken_small_regions(ax, x_edges, y_edges, data_for_plot, cmap, norm)
     handles += extra_handles
     if len(handles) > 2:
         # Two rows: packed from the left, so long labels don't collide.
@@ -457,13 +596,16 @@ def _draw_heatmap(
         plotstyle.legend_above(ax, handles=handles, ncol=2)
     plt.tight_layout()
     plot_phase = phase_suffix[1:] if phase_suffix else ""
+    # One folder per model, as for the composition plots.
     out_dir = os.path.join(
         utils.plots_base_dir(mass, plot_phase),
-        "heatmap",
+        "heatmap", utils._canonical(name),
     )
     os.makedirs(out_dir, exist_ok=True)
     out_path = os.path.join(
-        out_dir, f"{name}_{value_axis}_vs_{y_axis}{file_suffix}.png"
+        out_dir,
+        f"{FILE_NAME_WORDS.get(value_axis, value_axis)}_vs_"
+        f"{FILE_NAME_WORDS.get(y_axis, y_axis)}_and_{time_word}.png",
     )
     plotstyle.save_figure(plt.gcf(), out_path)
     print(f"    Saved: {out_path}")
