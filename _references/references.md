@@ -4,7 +4,11 @@ This is the literature shared by all research areas. Each entry has one line on
 why it matters, as a memory aid; read the paper before relying on it. Each
 paper's own bibliography is in its `articles/<AREA>/.../references.tex`.
 
-PDFs in this folder: Shaviv 2000, 2001a and 2001b.
+PDFs in this folder (arXiv preprints, named `Author_year_topic.pdf`): Shaviv
+2000, 2001a and 2001b; Owocki, Gayley & Shaviv 2004; Jiang et al. 2015, 2017
+and 2018; Schultz, Bildsten & Jiang 2020 and 2023; Sanyal et al. 2015 and 2017;
+Paxton et al. 2013; Jermyn et al. 2023. Shaviv 1998 is not on arXiv, so it has
+no PDF here yet.
 
 ## Porosity and super-Eddington physics (the foundation)
 
