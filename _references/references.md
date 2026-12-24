@@ -59,6 +59,12 @@ no PDF here yet.
 
 - **Vink, de Koter & Lamers 2001**, A&A 369, 574. The hot-star wind recipe
   behind MESA's "Dutch" hot winds.
+- **Björklund et al. 2023**, A&A 676, A109, arXiv:2203.08218 (PDF here). Newer
+  hot-star rates, about 3 times below Vink for O stars and with no jump near
+  25,000 K. MESA's `Bjorklund` scheme; used in POR's `winds_test` model.
+- **Romagnolo et al. 2026**, *The Stellar Winds Atlas I*, arXiv:2601.02263 (PDF
+  here). Compares the hot, Wolf–Rayet and cool wind recipes in use, with their
+  valid ranges.
 - **Nugis & Lamers 2000**, A&A 360, 227. Wolf–Rayet winds.
 - **Sabhahit et al. 2022**, MNRAS 514, 3736. Mass loss and evolution of very
   massive stars.
