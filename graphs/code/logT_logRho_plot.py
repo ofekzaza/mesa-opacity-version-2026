@@ -389,9 +389,6 @@ def load_last_profiles(mass: int, names: list[str]) -> "dict[str, mr.MesaData | 
 
 def plot(mass: int, names: list[str], phase: str = "",
          _preloaded: "dict | None" = None):
-    # A full-width figure.  The label placement below works in figure
-    # pixels, so check the labels again after changing this size.
-    plt.figure(figsize=(plotstyle.FULL_WIDTH, 4.7))
     base_colors: dict[str, str] = {}
 
     all_winds = all("_reduction" in n for n in names)
@@ -403,6 +400,13 @@ def plot(mass: int, names: list[str], phase: str = "",
     n_plotted = sum(1 for n in names
                     if profiles.get(n) is not None
                     and hasattr(profiles[n], "logT") and hasattr(profiles[n], "logRho"))
+    if n_plotted == 0:
+        # Without a profile only the background physics would be drawn.
+        print("    logT_logRho_plot: no profile data for any run, skipping")
+        return
+    # A full-width figure.  The label placement below works in figure
+    # pixels, so check the labels again after changing this size.
+    plt.figure(figsize=(plotstyle.FULL_WIDTH, 4.7))
     force_solid = n_plotted <= 1
 
     data_x_min = data_x_max = None
