@@ -154,7 +154,10 @@ HD_LIMIT = {
     "log_teff_hot": 4.6,   # hottest point of the sloping part
     "log_l_hot": 6.8,      # upper luminosity reached at log_teff_hot
 }
-HD_LIMIT_COLOUR = "#222222"
+# Drawn like the boundary lines of the logT-logRho diagram: a grey dashed line
+# behind the tracks.
+HD_LIMIT_STYLE = {"color": "#7f8c8d", "linestyle": "--", "linewidth": 1.0,
+                  "alpha": 0.85, "zorder": 1}
 
 
 def hd_limit_curve(log_teff, hd=HD_LIMIT):
@@ -177,6 +180,24 @@ def hd_limit_curve(log_teff, hd=HD_LIMIT):
         log_l,
         np.minimum(sloping, log_l_hot),
     )
+
+
+def draw_hd_limit(ax):
+    """Draw the HD limit behind the tracks of an HR diagram.
+
+    Call after the tracks are drawn: they set the frame, and the limit never
+    changes it.  Returns the line for the legend, or None when the limit lies
+    outside the frame (low masses) and nothing is drawn.
+    """
+    x_lim, y_lim = ax.get_xlim(), ax.get_ylim()
+    log_teff = np.linspace(min(x_lim), max(x_lim), 512)
+    log_l = hd_limit_curve(log_teff)
+    if not np.any((log_l >= min(y_lim)) & (log_l <= max(y_lim))):
+        return None
+    (line,) = ax.plot(log_teff, log_l, label="HD limit", **HD_LIMIT_STYLE)
+    ax.set_xlim(x_lim)
+    ax.set_ylim(y_lim)
+    return line
 
 
 def load_track(mass: int, suffix: str):
@@ -239,20 +260,7 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
         print(f"    HR comparison: nothing to plot for phase={phase}")
         return None
 
-    # Draw the empirical Humphreys-Davidson limit for solar metallicity.
-    # Span the full plotted temperature range (the x-axis is inverted later,
-    # which does not affect the data coordinates used here).
-    x_lo, x_hi = ax.get_xlim()
-    teff_grid = np.linspace(min(x_lo, x_hi), max(x_lo, x_hi), 512)
-    hd_line, = ax.plot(
-        teff_grid,
-        hd_limit_curve(teff_grid),
-        color=HD_LIMIT_COLOUR,
-        linewidth=1.3,
-        linestyle=(0, (5, 2)),
-        zorder=6,
-    )
-    ax.set_xlim(x_lo, x_hi)
+    hd_line = draw_hd_limit(ax)
 
     ax.set_xlabel(r"$\log(T_{\mathrm{eff}}/\mathrm{K})$")
     ax.set_ylabel(r"$\log(L/L_\odot)$")
@@ -261,8 +269,9 @@ def plot_phase(phase: str, masses, out_dir: str = "") -> str | None:
     ax.invert_xaxis()
     plotstyle.grid(ax)
     side_legends(
-        fig, ax, mass_handles + [hd_line],
-        [rf"{m} $M_\odot$" for m in plotted_masses] + ["HD limit"],
+        fig, ax, mass_handles + ([hd_line] if hd_line else []),
+        [rf"{m} $M_\odot$" for m in plotted_masses]
+        + (["HD limit"] if hd_line else []),
         used_phases,
     )
 

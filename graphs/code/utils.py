@@ -70,7 +70,17 @@ PHASE_INFO = {
 # Legend acronyms used across the figures:
 #   POR = porosity reduction (the "ours" model)
 #   SAR = superadiabatic reduction (parameter a written lowercase: a = 2, 5)
+#   SEW = super-Eddington wind (runs on top of the POR_instant opacity)
 OURS_NAME = "POR"
+WIND_NAME = "SEW"
+
+
+def uses_porosity(name: str) -> bool:
+    """True for a scheme that lowers the opacity: every POR scheme, and SEW,
+    which adds a wind to POR_instant.  These runs get the opacity maps and
+    the hydrogen/mass plots."""
+    return OURS_NAME in name or WIND_NAME in name
+
 
 def _phase_dir(phase: str) -> str:
     """Map a phase string from the plotting pipeline ("PMS", "ZAMS",
@@ -168,8 +178,8 @@ def parse_name_for_plots(name: str) -> str:
         plot_name = plot_name.replace(old, new)
 
     plot_name = plot_name.title()
-    # Restore acronyms that title-casing would mangle (POR, SAR, MLT++).
-    for acronym in (OURS_NAME, SUPEREDUCTION_NAME, "MLT++"):
+    # Restore acronyms that title-casing would mangle (POR, SEW, SAR, MLT++).
+    for acronym in (OURS_NAME, WIND_NAME, SUPEREDUCTION_NAME, "MLT++"):
         plot_name = plot_name.replace(acronym.title(), acronym)
     # Keep the model parameter a lowercase (a = 2, 5) after title-casing.
     plot_name = plot_name.replace("A=", "a=")

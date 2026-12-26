@@ -149,7 +149,7 @@ def plot_percentages(mass: int, names: list[str], phase: str = ""):
     mass_initial = None
 
     for name in names:
-        if "POR" not in name:
+        if not utils.uses_porosity(name):
             continue
         try:
             history = mr.MesaData(f"{utils.run_dir(mass, name)}/LOGS/history.data")
@@ -291,7 +291,7 @@ def plot_taus(mass: int, names: list[str], phase: str = ""):
     data = None
 
     for name in names:
-        if "POR" not in name:
+        if not utils.uses_porosity(name):
             continue
         try:
             history = mr.MesaData(f"{utils.run_dir(mass, name)}/LOGS/history.data")

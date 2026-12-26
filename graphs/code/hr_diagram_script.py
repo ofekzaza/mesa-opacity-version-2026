@@ -5,6 +5,7 @@ import mesa_h5 as mr
 
 import utils
 import plotstyle
+from hr_mass_comparison import draw_hd_limit
 
 plotstyle.apply()
 
@@ -85,7 +86,10 @@ def plot_hr_diagram(mass: int, names: list[str], phase: str = ""):
     if not handles:
         plt.close(fig)
         return
+    hd_line = draw_hd_limit(ax)
     handles += plotstyle.end_marker_handles("Start", "End")
+    if hd_line is not None:
+        handles.append(hd_line)
     plotstyle.legend_above(ax, handles=handles)
     fig.tight_layout()
 

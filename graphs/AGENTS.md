@@ -51,6 +51,11 @@ paper as they are. `plotstyle.py` holds what they share:
 - *Names.* Axis labels come from `utils.pretty_axises`. `L_div_Ledd_effective`
   is written as Gamma_eff, the opacity factor as f_kappa, and the reversed
   time axis as "Time left to the end of the run", as in the paper.
+- *HD limit.* Every HR diagram shows the Humphreys-Davidson limit as a grey
+  dashed line behind the tracks (`hr_mass_comparison.draw_hd_limit`). The
+  tracks set the frame and the line never changes it, so a diagram whose
+  frame does not reach the limit (10 to 30 Msun) has no line and no legend
+  entry.
 - *Fixed ranges.* The Eddington-ratio axes and the Gamma_eff heatmap use a
   fixed range (0 to 2, centred on 1 in the heatmap), so that a few extreme
   zones don't flatten the plot and two runs can be compared panel to panel.

@@ -44,6 +44,7 @@ MODEL_COLORS = {
     "POR_instant": "#17BECF",       # cyan
     "POR_relax": "#9467BD",         # purple
     "POR_oneshot": "#8C564B",       # brown
+    "SEW": "#E377C2",               # pink
     "mlt++": "#2CA02C",             # green
     "SAR_2": "#FF7F0E",             # orange
     "SAR_5": "#D62728",             # red
@@ -57,6 +58,7 @@ MODEL_LINESTYLES = {
     "POR_instant": (0, (5, 1.5)),
     "POR_relax": (0, (5, 1.5, 1.2, 1.5)),
     "POR_oneshot": (0, (9, 1.5, 3, 1.5)),
+    "SEW": (0, (6, 1.2, 1.2, 1.2, 1.2, 1.2)),
     "mlt++": (0, (2.2, 1.2)),
     "SAR_2": (0, (7, 2)),
     "SAR_5": (0, (7, 2, 1.2, 2, 1.2, 2)),

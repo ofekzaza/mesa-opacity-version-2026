@@ -336,7 +336,7 @@ def plot_group(mass, phase, rows: list[Run], timing: dict) -> None:
         phase_suffix = f"_{phase}" if phase else ""
 
         # Determine which heatmap value_axes are needed
-        if "POR" in name:
+        if utils.uses_porosity(name):
             hm_value_axes = [
                 "extra_opacity_factor",
                 "opacity_reduction",
